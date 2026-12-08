@@ -20,4 +20,4 @@ Kullanıcıların Steam oyun kütüphanelerini görüntüleyebildiği, popüler 
 ## Kurulum ve Çalıştırma
 1. Depoyu klonlayın:
    ```bash
-   git clone [https://github.com/MertSenturk578/Web_site_Proje_Mert_-ent-rk.git](https://github.com/MertSenturk578/Web_site_Proje_Mert_-ent-rk.git)
+   git clone [https://github.com/MertSenturk578/Web_site_Proje_Mert_-ent-rk.git](https://github.com/MertSenturk578/SteamGameRecommender)

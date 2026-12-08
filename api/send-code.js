@@ -50,7 +50,7 @@ export default async function handler(req, res) {
           subject: `Giriş Doğrulama Kodunuz: ${generatedCode}`,
           html: `
             <div style="font-family: Arial, sans-serif; padding: 24px; background: #0f172a; color: #f8fafc; border-radius: 12px;">
-              <h2 style="margin: 0 0 12px; color: #818cf8;">Steam Oyun Kütüphaneniz</h2>
+              <h2 style="margin: 0 0 12px; color: #818cf8;">SteamGameRecommender</h2>
               <p style="margin: 0 0 16px; color: #cbd5e1;">Merhaba <strong>${profileName || "Oyuncu"}</strong>, hesabınıza giriş yapmak için doğrulama kodunuz:</p>
               <div style="font-size: 28px; font-weight: bold; letter-spacing: 6px; padding: 14px 20px; background: #1e293b; border-radius: 8px; display: inline-block; color: #ffffff;">
                 ${generatedCode}

@@ -890,7 +890,7 @@ export default function App() {
           <div className="flex items-center gap-2.5">
             <Gamepad2 className="h-5 w-5 text-indigo-400" />
             <span className="text-sm font-bold tracking-wide text-white">
-              Steam Oyun Kütüphaneniz
+              SteamGameRecommender
             </span>
           </div>
 
