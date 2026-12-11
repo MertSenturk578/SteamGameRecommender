@@ -31,10 +31,20 @@ import {
 
 const ACCOUNT_STORAGE_KEY = "steam_hub_single_account_v4";
 const REGISTERED_USERS_KEY = "steam_hub_registered_users_v4";
-const getAccountDataKey = (email) =>
-  `steam_hub_account_data_${email.trim().toLowerCase()}`;
-
 const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || "";
+
+const normalizeEmailKey = (email) =>
+  typeof email === "string" ? email.trim().toLowerCase() : "";
+
+const getAccountDataKey = (email) =>
+  `steam_hub_account_data_${normalizeEmailKey(email)}`;
+
+const DEFAULT_BADGES_STATE = {
+  count: null,
+  isPrivateOrMissing: true,
+  subText:
+    "Kullanıcı profil gizliliğinden kaynaklı kullanıcı gizlilik kısmı açılmalıdır."
+};
 
 const POPULAR_SHOWCASE_GAMES = [
   {
@@ -131,8 +141,154 @@ const STATUS_DOT = {
 };
 
 const QUICK_TAGS = ["Kafa Dinlemelik", "Hikayeli", "Uzun Soluklu", "Tek Oturuşluk"];
-
 const STORE_COVER_CACHE = new Map();
+
+function readStorageJson(key, fallback = null) {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeStorageJson(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch (err) {
+    console.error("LocalStorage yazma hatası:", err);
+  }
+}
+
+function normalizeGame(game) {
+  return {
+    ...game,
+    genre: game.genre || "Steam",
+    hoursPlayed: Number(game.hoursPlayed) || 0,
+    unlockedAchievements: Number(game.unlockedAchievements) || 0,
+    totalAchievements: Number(game.totalAchievements) || 0,
+    tags: Array.isArray(game.tags) ? game.tags : [],
+    wantToPlay: Boolean(game.wantToPlay)
+  };
+}
+
+const getFreshShowcaseGames = () => POPULAR_SHOWCASE_GAMES.map(normalizeGame);
+
+function loadAccountBundle(email) {
+  const cleanEmail = normalizeEmailKey(email);
+  const emptyBundle = {
+    games: getFreshShowcaseGames(),
+    steamProfile: null,
+    badgesInfo: DEFAULT_BADGES_STATE
+  };
+  if (!cleanEmail) return emptyBundle;
+
+  const parsed = readStorageJson(getAccountDataKey(cleanEmail));
+  if (!parsed) return emptyBundle;
+
+  if (Array.isArray(parsed)) {
+    return {
+      ...emptyBundle,
+      games: parsed.length > 0 ? parsed.map(normalizeGame) : getFreshShowcaseGames()
+    };
+  }
+
+  return {
+    games:
+      Array.isArray(parsed.games) && parsed.games.length > 0
+        ? parsed.games.map(normalizeGame)
+        : getFreshShowcaseGames(),
+    steamProfile: parsed.steamProfile || null,
+    badgesInfo:
+      parsed.badgesInfo && typeof parsed.badgesInfo === "object"
+        ? parsed.badgesInfo
+        : DEFAULT_BADGES_STATE
+  };
+}
+
+function saveAccountBundle(email, { games, steamProfile, badgesInfo }) {
+  const cleanEmail = normalizeEmailKey(email);
+  if (!cleanEmail) return;
+
+  const existing = loadAccountBundle(cleanEmail);
+  writeStorageJson(getAccountDataKey(cleanEmail), {
+    games: Array.isArray(games) ? games : existing.games,
+    steamProfile: steamProfile !== undefined ? steamProfile : existing.steamProfile,
+    badgesInfo: badgesInfo !== undefined ? badgesInfo : existing.badgesInfo
+  });
+}
+
+function extractSteamProfile(data) {
+  const raw = data?.player || data?.profile || data?.steamProfile;
+  if (!raw || typeof raw !== "object") return null;
+
+  const personaName =
+    raw.personaname || raw.personaName || raw.profileName || raw.name || "";
+  const avatar =
+    raw.avatarfull || raw.avatarFull || raw.avatarmedium || raw.avatar || "";
+  const steamId = raw.steamid || raw.steamId || data?.steamId || "";
+  const profileUrl =
+    raw.profileurl ||
+    raw.profileUrl ||
+    (steamId ? `https://steamcommunity.com/profiles/${steamId}` : "");
+
+  if (!personaName && !avatar && !steamId) return null;
+
+  return {
+    personaName: personaName || `Steam (${steamId})`,
+    avatar,
+    steamId,
+    profileUrl
+  };
+}
+
+function extractBadgesSummary(data) {
+  const explicitCount =
+    typeof data?.badgeCount === "number"
+      ? data.badgeCount
+      : typeof data?.badges?.badge_count === "number"
+      ? data.badges.badge_count
+      : typeof data?.badges?.total === "number"
+      ? data.badges.total
+      : Array.isArray(data?.badges)
+      ? data.badges.length
+      : Array.isArray(data?.badges?.badges)
+      ? data.badges.badges.length
+      : null;
+
+  const isPrivateOrMissing =
+    Boolean(data?.badgesPrivate) ||
+    Boolean(data?.badgesError) ||
+    explicitCount === null;
+
+  const playerXp = data?.badges?.player_xp ?? data?.playerXp ?? null;
+  const playerLevel = data?.badges?.player_level ?? data?.playerLevel ?? null;
+
+  return {
+    count: isPrivateOrMissing ? null : explicitCount,
+    isPrivateOrMissing,
+    subText: isPrivateOrMissing
+      ? "Kullanıcı profil gizliliğinden kaynaklı kullanıcı gizlilik kısmı açılmalıdır."
+      : playerLevel !== null
+      ? `Seviye ${playerLevel}${playerXp !== null ? ` · ${playerXp} XP` : ""}`
+      : "Herkese açık Steam rozetleri"
+  };
+}
+
+function decodeJwtPayload(token) {
+  try {
+    const base64 = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+    const jsonPayload = decodeURIComponent(
+      atob(base64)
+        .split("")
+        .map((c) => "%" + ("00" + c.charCodeAt(0).toString(16)).slice(-2))
+        .join("")
+    );
+    return JSON.parse(jsonPayload);
+  } catch {
+    return null;
+  }
+}
 
 function SgmLogo({ className = "h-8 w-8" }) {
   return (
@@ -170,28 +326,21 @@ function SgmLogo({ className = "h-8 w-8" }) {
 }
 
 function buildInitialCoverCandidates(game) {
-  const urls = [];
-  if (game?.coverUrl) urls.push(game.coverUrl);
-
   const appId = game?.id || game?.appid;
-  if (appId) {
-    urls.push(
-      `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${appId}/header.jpg`,
-      `https://cdn.akamai.steamstatic.com/steam/apps/${appId}/header.jpg`
-    );
-  }
-
+  const urls = [
+    game?.coverUrl,
+    appId && `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${appId}/header.jpg`,
+    appId && `https://cdn.akamai.steamstatic.com/steam/apps/${appId}/header.jpg`
+  ];
   return Array.from(new Set(urls.filter(Boolean)));
 }
 
 function GameCoverImage({ game, variant = "card" }) {
   const appId = game?.id || game?.appid;
-  const initialCandidates = buildInitialCoverCandidates(game);
-
-  const [candidates, setCandidates] = useState(initialCandidates);
+  const [candidates, setCandidates] = useState(() => buildInitialCoverCandidates(game));
   const [candidateIndex, setCandidateIndex] = useState(0);
-  const [stage, setStage] = useState(
-    initialCandidates.length > 0 ? "cdn" : "store_lookup"
+  const [stage, setStage] = useState(() =>
+    buildInitialCoverCandidates(game).length > 0 ? "cdn" : "store_lookup"
   );
 
   useEffect(() => {
@@ -203,7 +352,6 @@ function GameCoverImage({ game, variant = "card" }) {
 
   useEffect(() => {
     if (stage !== "store_lookup") return;
-
     if (!appId) {
       setStage("fallback");
       return;
@@ -211,43 +359,34 @@ function GameCoverImage({ game, variant = "card" }) {
 
     let cancelled = false;
 
-    const lookupStoreCover = async () => {
-      if (STORE_COVER_CACHE.has(appId)) {
-        const cached = STORE_COVER_CACHE.get(appId);
-        if (!cancelled) {
-          if (cached && !candidates.includes(cached)) {
-            setCandidates((prev) => [...prev, cached]);
-            setCandidateIndex(candidates.length);
-            setStage("store_image");
-          } else {
-            setStage("fallback");
-          }
-        }
-        return;
-      }
-
-      try {
-        const res = await fetch(`/api/steam?coverFor=${encodeURIComponent(appId)}`);
-        const data = await res.json();
-        const storeUrl = data?.coverUrl || null;
-        STORE_COVER_CACHE.set(appId, storeUrl);
-
-        if (!cancelled) {
-          if (storeUrl && !candidates.includes(storeUrl)) {
-            setCandidates((prev) => [...prev, storeUrl]);
-            setCandidateIndex(candidates.length);
-            setStage("store_image");
-          } else {
-            setStage("fallback");
-          }
-        }
-      } catch {
-        STORE_COVER_CACHE.set(appId, null);
-        if (!cancelled) setStage("fallback");
+    const applyStoreUrl = (storeUrl) => {
+      if (cancelled) return;
+      if (storeUrl && !candidates.includes(storeUrl)) {
+        setCandidates((prev) => [...prev, storeUrl]);
+        setCandidateIndex(candidates.length);
+        setStage("store_image");
+      } else {
+        setStage("fallback");
       }
     };
 
-    lookupStoreCover();
+    if (STORE_COVER_CACHE.has(appId)) {
+      applyStoreUrl(STORE_COVER_CACHE.get(appId));
+      return;
+    }
+
+    fetch(`/api/steam?coverFor=${encodeURIComponent(appId)}`)
+      .then((res) => res.json())
+      .then((data) => {
+        const storeUrl = data?.coverUrl || null;
+        STORE_COVER_CACHE.set(appId, storeUrl);
+        applyStoreUrl(storeUrl);
+      })
+      .catch(() => {
+        STORE_COVER_CACHE.set(appId, null);
+        if (!cancelled) setStage("fallback");
+      });
+
     return () => {
       cancelled = true;
     };
@@ -256,10 +395,7 @@ function GameCoverImage({ game, variant = "card" }) {
   const handleImageError = () => {
     if (candidateIndex + 1 < candidates.length) {
       setCandidateIndex((prev) => prev + 1);
-      return;
-    }
-
-    if (stage === "cdn") {
+    } else if (stage === "cdn") {
       setStage("store_lookup");
     } else {
       setStage("fallback");
@@ -274,11 +410,9 @@ function GameCoverImage({ game, variant = "card" }) {
         </div>
       );
     }
-
     if (stage === "store_lookup") {
       return <div className="h-14 w-28 shrink-0 animate-pulse rounded-md bg-ink-800" />;
     }
-
     return (
       <img
         src={candidates[candidateIndex]}
@@ -321,166 +455,18 @@ function GameCoverImage({ game, variant = "card" }) {
   );
 }
 
-function normalizeGame(game) {
-  return {
-    ...game,
-    genre: game.genre || "Steam",
-    hoursPlayed: Number(game.hoursPlayed) || 0,
-    unlockedAchievements: Number(game.unlockedAchievements) || 0,
-    totalAchievements: Number(game.totalAchievements) || 0,
-    tags: Array.isArray(game.tags) ? game.tags : [],
-    wantToPlay: Boolean(game.wantToPlay)
-  };
-}
-
-function getFreshShowcaseGames() {
-  return POPULAR_SHOWCASE_GAMES.map(normalizeGame);
-}
-
-function loadUserGamesFromStorage(email) {
-  if (!email) return getFreshShowcaseGames();
-  try {
-    const saved = localStorage.getItem(getAccountDataKey(email));
-    if (!saved) return getFreshShowcaseGames();
-    const parsed = JSON.parse(saved);
-    return Array.isArray(parsed) && parsed.length > 0
-      ? parsed.map(normalizeGame)
-      : getFreshShowcaseGames();
-  } catch {
-    return getFreshShowcaseGames();
-  }
-}
-
-function extractSteamProfile(data) {
-  const raw = data?.player || data?.profile || data?.steamProfile || null;
-  if (!raw || typeof raw !== "object") return null;
-
-  const personaName =
-    raw.personaname || raw.personaName || raw.profileName || raw.name || "";
-  const avatar =
-    raw.avatarfull || raw.avatarFull || raw.avatarmedium || raw.avatar || "";
-  const steamId = raw.steamid || raw.steamId || data?.steamId || "";
-  const profileUrl =
-    raw.profileurl ||
-    raw.profileUrl ||
-    (steamId ? `https://steamcommunity.com/profiles/${steamId}` : "");
-
-  if (!personaName && !avatar && !steamId) return null;
-
-  return {
-    personaName: personaName || `Steam (${steamId})`,
-    avatar,
-    steamId,
-    profileUrl
-  };
-}
-
-function extractBadgesSummary(data) {
-  const explicitCount =
-    typeof data?.badgeCount === "number"
-      ? data.badgeCount
-      : typeof data?.badges?.badge_count === "number"
-      ? data.badges.badge_count
-      : typeof data?.badges?.total === "number"
-      ? data.badges.total
-      : Array.isArray(data?.badges)
-      ? data.badges.length
-      : Array.isArray(data?.badges?.badges)
-      ? data.badges.badges.length
-      : null;
-
-  const isPrivateOrMissing =
-    Boolean(data?.badgesPrivate) ||
-    Boolean(data?.badgesError) ||
-    explicitCount === null;
-
-  const playerXp =
-    data?.badges?.player_xp ?? data?.playerXp ?? null;
-  const playerLevel =
-    data?.badges?.player_level ?? data?.playerLevel ?? null;
-
-  return {
-    count: isPrivateOrMissing ? null : explicitCount,
-    isPrivateOrMissing,
-    subText: isPrivateOrMissing
-      ? "Kullanıcı profil gizliliğinden kaynaklı kullanıcı gizlilik kısmı açılmalıdır."
-      : playerLevel !== null
-      ? `Seviye ${playerLevel}${playerXp !== null ? ` · ${playerXp} XP` : ""}`
-      : "Herkese açık Steam rozetleri"
-  };
-}
-
-function decodeJwtPayload(token) {
-  try {
-    const base64Url = token.split(".")[1];
-    const base64 = base64Url.replace(/-/g, "+").replace(/_/g, "/");
-    const jsonPayload = decodeURIComponent(
-      atob(base64)
-        .split("")
-        .map((c) => "%" + ("00" + c.charCodeAt(0).toString(16)).slice(-2))
-        .join("")
-    );
-    return JSON.parse(jsonPayload);
-  } catch {
-    return null;
-  }
-}
-
 export default function App() {
-  // "library" | "advisor" | "wishlist"
+  const initialAccount = readStorageJson(ACCOUNT_STORAGE_KEY, null);
+  const initialBundle = loadAccountBundle(initialAccount?.email);
+
   const [activeTab, setActiveTab] = useState("library");
-
-  const [registeredUsers, setRegisteredUsers] = useState(() => {
-    try {
-      const saved = localStorage.getItem(REGISTERED_USERS_KEY);
-      return saved ? JSON.parse(saved) : {};
-    } catch {
-      return {};
-    }
-  });
-
-  const [account, setAccount] = useState(() => {
-    try {
-      const saved = localStorage.getItem(ACCOUNT_STORAGE_KEY);
-      return saved ? JSON.parse(saved) : null;
-    } catch {
-      return null;
-    }
-  });
-
-  const [steamProfile, setSteamProfile] = useState(null);
-  const [badgesInfo, setBadgesInfo] = useState({
-    count: null,
-    isPrivateOrMissing: true,
-    subText:
-      "Kullanıcı profil gizliliğinden kaynaklı kullanıcı gizlilik kısmı açılmalıdır."
-  });
-
-  const [games, setGames] = useState(() => {
-    try {
-      const savedAcc = localStorage.getItem(ACCOUNT_STORAGE_KEY);
-      const parsedAcc = savedAcc ? JSON.parse(savedAcc) : null;
-      return parsedAcc?.email
-        ? loadUserGamesFromStorage(parsedAcc.email)
-        : getFreshShowcaseGames();
-    } catch {
-      return getFreshShowcaseGames();
-    }
-  });
-
-  const updateGamesAndPersist = (updater) => {
-    setGames((prev) => {
-      const next = typeof updater === "function" ? updater(prev) : updater;
-      if (account?.email) {
-        try {
-          localStorage.setItem(getAccountDataKey(account.email), JSON.stringify(next));
-        } catch (err) {
-          console.error("Hesap verisi kayıt hatası:", err);
-        }
-      }
-      return next;
-    });
-  };
+  const [registeredUsers, setRegisteredUsers] = useState(() =>
+    readStorageJson(REGISTERED_USERS_KEY, {})
+  );
+  const [account, setAccount] = useState(initialAccount);
+  const [steamProfile, setSteamProfile] = useState(initialBundle.steamProfile);
+  const [badgesInfo, setBadgesInfo] = useState(initialBundle.badgesInfo);
+  const [games, setGames] = useState(initialBundle.games);
 
   const [steamInput, setSteamInput] = useState("");
   const [isFetchingSteam, setIsFetchingSteam] = useState(false);
@@ -494,14 +480,12 @@ export default function App() {
 
   const [highlightedPick, setHighlightedPick] = useState(null);
   const [wishlistTagFilter, setWishlistTagFilter] = useState("Tümü");
-
   const [addingTagGameId, setAddingTagGameId] = useState(null);
   const [newTagText, setNewTagText] = useState("");
 
-  // Sign Up / Log In Modal State'leri
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
-  const [authMode, setAuthMode] = useState("login"); // "login" | "signup"
-  const [authStep, setAuthStep] = useState("form"); // "form" | "verify"
+  const [authMode, setAuthMode] = useState("login");
+  const [authStep, setAuthStep] = useState("form");
   const [emailInput, setEmailInput] = useState("");
   const [profileNameInput, setProfileNameInput] = useState("");
   const [verifyToken, setVerifyToken] = useState("");
@@ -514,18 +498,45 @@ export default function App() {
   const fileInputRef = useRef(null);
   const googleBtnRef = useRef(null);
 
-  const saveRegisteredUser = (userObj) => {
-    setRegisteredUsers((prev) => {
-      const updated = { ...prev, [userObj.email]: userObj };
-      localStorage.setItem(REGISTERED_USERS_KEY, JSON.stringify(updated));
-      return updated;
+  const updateGamesAndPersist = (updater, overrideMeta = {}) => {
+    setGames((prev) => {
+      const nextGames = typeof updater === "function" ? updater(prev) : updater;
+      const cleanEmail = normalizeEmailKey(account?.email);
+      if (cleanEmail) {
+        saveAccountBundle(cleanEmail, {
+          games: nextGames,
+          steamProfile:
+            overrideMeta.steamProfile !== undefined
+              ? overrideMeta.steamProfile
+              : steamProfile,
+          badgesInfo:
+            overrideMeta.badgesInfo !== undefined
+              ? overrideMeta.badgesInfo
+              : badgesInfo
+        });
+      }
+      return nextGames;
     });
   };
 
+  const saveRegisteredUser = (userObj) => {
+    const cleanEmail = normalizeEmailKey(userObj?.email);
+    const currentUsers = readStorageJson(REGISTERED_USERS_KEY, {});
+    const updated = { ...currentUsers, [cleanEmail]: { ...userObj, email: cleanEmail } };
+    writeStorageJson(REGISTERED_USERS_KEY, updated);
+    setRegisteredUsers(updated);
+  };
+
   const completeUserLogin = (userAccount) => {
-    setAccount(userAccount);
-    localStorage.setItem(ACCOUNT_STORAGE_KEY, JSON.stringify(userAccount));
-    setGames(loadUserGamesFromStorage(userAccount.email));
+    const cleanEmail = normalizeEmailKey(userAccount?.email);
+    const bundle = loadAccountBundle(cleanEmail);
+    const normalizedAccount = { ...userAccount, email: cleanEmail };
+
+    setAccount(normalizedAccount);
+    writeStorageJson(ACCOUNT_STORAGE_KEY, normalizedAccount);
+    setGames(bundle.games);
+    setSteamProfile(bundle.steamProfile);
+    setBadgesInfo(bundle.badgesInfo);
     setHighlightedPick(null);
     setStatusFilter("Tümü");
     setTagFilter("Tümü");
@@ -534,15 +545,10 @@ export default function App() {
   };
 
   const handleLogout = () => {
+    localStorage.removeItem(ACCOUNT_STORAGE_KEY);
     setAccount(null);
     setSteamProfile(null);
-    setBadgesInfo({
-      count: null,
-      isPrivateOrMissing: true,
-      subText:
-        "Kullanıcı profil gizliliğinden kaynaklı kullanıcı gizlilik kısmı açılmalıdır."
-    });
-    localStorage.removeItem(ACCOUNT_STORAGE_KEY);
+    setBadgesInfo(DEFAULT_BADGES_STATE);
     setGames(getFreshShowcaseGames());
     setHighlightedPick(null);
     setSearchQuery("");
@@ -554,11 +560,10 @@ export default function App() {
     setSteamInput("");
     setSteamMessage({
       type: "success",
-      text: "Çıkış yapıldı. Kişisel kütüphaneniz gizlendi; giriş yaptığınızda verileriniz geri yüklenecektir."
+      text: "Çıkış yapıldı. Kişisel kütüphaneniz ve Steam profiliniz gizlendi; giriş yaptığınızda verileriniz geri yüklenecektir."
     });
   };
 
-  // Google Identity Services (Gmail Tek Tuşla Giriş)
   useEffect(() => {
     if (!isAuthModalOpen || authStep !== "form" || !GOOGLE_CLIENT_ID) return;
 
@@ -573,8 +578,9 @@ export default function App() {
             return;
           }
 
-          const cleanEmail = payload.email.trim().toLowerCase();
-          const existing = registeredUsers[cleanEmail];
+          const cleanEmail = normalizeEmailKey(payload.email);
+          const storedUsers = readStorageJson(REGISTERED_USERS_KEY, {});
+          const existing = storedUsers[cleanEmail];
           const userAccount = existing || {
             email: cleanEmail,
             profileName: payload.name || cleanEmail.split("@")[0],
@@ -583,10 +589,7 @@ export default function App() {
             createdAt: new Date().toISOString()
           };
 
-          if (!existing) {
-            saveRegisteredUser(userAccount);
-          }
-
+          if (!existing) saveRegisteredUser(userAccount);
           completeUserLogin(userAccount);
           setIsAuthModalOpen(false);
         }
@@ -621,10 +624,9 @@ export default function App() {
       script.addEventListener("load", renderGoogleButton);
       return () => script.removeEventListener("load", renderGoogleButton);
     }
-  }, [isAuthModalOpen, authStep, authMode, registeredUsers]);
+  }, [isAuthModalOpen, authStep, authMode]);
 
   const allTags = Array.from(new Set(games.flatMap((g) => g.tags || [])));
-
   const totalGames = games.length;
   const completedGames = games.filter((g) => g.status === "Tamamlandı").length;
   const unplayedGames = games.filter(
@@ -635,7 +637,6 @@ export default function App() {
   const totalHours = Math.round(
     games.reduce((acc, g) => acc + (Number(g.hoursPlayed) || 0), 0)
   );
-
   const totalUnlockedAch = games.reduce(
     (acc, g) => acc + (Number(g.unlockedAchievements) || 0),
     0
@@ -654,8 +655,7 @@ export default function App() {
     const bucketKey =
       game.genre && game.genre !== "Steam"
         ? game.genre
-        : (game.tags || []).find((t) => t !== "Steam" && t !== "Oynanmadı") ||
-          "Steam";
+        : (game.tags || []).find((t) => t !== "Steam" && t !== "Oynanmadı") || "Steam";
 
     acc[bucketKey] = (acc[bucketKey] || 0) + hours;
     return acc;
@@ -673,24 +673,25 @@ export default function App() {
     );
     const pool = candidates.length > 0 ? candidates : games;
 
-    const scored = pool.map((g) => {
-      const matchesGenre = dominantCategory && g.genre === dominantCategory.name;
-      const matchesTag =
-        dominantCategory && (g.tags || []).includes(dominantCategory.name);
-      const score =
-        (g.wantToPlay ? 4 : 0) +
-        (matchesGenre ? 3 : 0) +
-        (matchesTag ? 2 : 0) +
-        (g.status === "Oynanmadı" ? 1 : 0);
+    return pool
+      .map((g) => {
+        const matchesGenre = dominantCategory && g.genre === dominantCategory.name;
+        const matchesTag =
+          dominantCategory && (g.tags || []).includes(dominantCategory.name);
+        const score =
+          (g.wantToPlay ? 4 : 0) +
+          (matchesGenre ? 3 : 0) +
+          (matchesTag ? 2 : 0) +
+          (g.status === "Oynanmadı" ? 1 : 0);
 
-      const reason = dominantCategory
-        ? `${dominantCategory.name} alanında ${dominantCategory.hours} saat oynadınız; kütüphanenizdeki uyumlu seçenek.`
-        : `Kütüphanenizdeki durum ve oynama kayıtlarına göre öne çıkan oyun.`;
+        const reason = dominantCategory
+          ? `${dominantCategory.name} alanında ${dominantCategory.hours} saat oynadınız; kütüphanenizdeki uyumlu seçenek.`
+          : "Kütüphanenizdeki durum ve oynama kayıtlarına göre öne çıkan oyun.";
 
-      return { game: g, score, reason };
-    });
-
-    return scored.sort((a, b) => b.score - a.score).slice(0, 6);
+        return { game: g, score, reason };
+      })
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 6);
   })();
 
   const wantToPlayGames = games.filter((g) => g.wantToPlay);
@@ -710,12 +711,9 @@ export default function App() {
         game.title.toLowerCase().includes(q) ||
         (game.genre || "").toLowerCase().includes(q) ||
         (game.tags || []).some((t) => t.toLowerCase().includes(q));
-      const matchesStatus =
-        statusFilter === "Tümü" || game.status === statusFilter;
-      const matchesTag =
-        tagFilter === "Tümü" || (game.tags || []).includes(tagFilter);
-      const matchesZeroHours =
-        !onlyUnplayedHours || Number(game.hoursPlayed) === 0;
+      const matchesStatus = statusFilter === "Tümü" || game.status === statusFilter;
+      const matchesTag = tagFilter === "Tümü" || (game.tags || []).includes(tagFilter);
+      const matchesZeroHours = !onlyUnplayedHours || Number(game.hoursPlayed) === 0;
       return matchesSearch && matchesStatus && matchesTag && matchesZeroHours;
     })
     .sort((a, b) => {
@@ -725,13 +723,9 @@ export default function App() {
         return (Number(a.hoursPlayed) || 0) - (Number(b.hoursPlayed) || 0);
       if (sortBy === "achDesc") {
         const pctA =
-          a.totalAchievements > 0
-            ? a.unlockedAchievements / a.totalAchievements
-            : -1;
+          a.totalAchievements > 0 ? a.unlockedAchievements / a.totalAchievements : -1;
         const pctB =
-          b.totalAchievements > 0
-            ? b.unlockedAchievements / b.totalAchievements
-            : -1;
+          b.totalAchievements > 0 ? b.unlockedAchievements / b.totalAchievements : -1;
         return pctB - pctA;
       }
       if (sortBy === "title") return a.title.localeCompare(b.title);
@@ -766,9 +760,11 @@ export default function App() {
 
       setSteamProfile(parsedProfile);
       setBadgesInfo(parsedBadges);
+      updateGamesAndPersist(data.games.map(normalizeGame), {
+        steamProfile: parsedProfile,
+        badgesInfo: parsedBadges
+      });
 
-      const normalized = data.games.map(normalizeGame);
-      updateGamesAndPersist(normalized);
       setHighlightedPick(null);
       setStatusFilter("Tümü");
       setTagFilter("Tümü");
@@ -776,36 +772,38 @@ export default function App() {
       setSteamMessage({
         type: "success",
         text: account?.profileName
-          ? `${data.totalCount} oyun Steam'den çekildi ve '${account.profileName}' hesabına kaydedildi.`
+          ? `${data.totalCount} oyun ve Steam profili '${account.profileName}' hesabına kaydedildi.`
           : `${data.totalCount} oyun önizleme olarak yüklendi. Çıkış yapıldığında kaybolmaması için giriş yapın.`
       });
     } catch {
-      setSteamMessage({
-        type: "error",
-        text: "API sunucusuna bağlanılamadı."
-      });
+      setSteamMessage({ type: "error", text: "API sunucusuna bağlanılamadı." });
     } finally {
       setIsFetchingSteam(false);
     }
   };
 
   const handleExportJson = () => {
-    const payload = {
-      exportedAt: new Date().toISOString(),
-      account: steamProfile?.personaName || account?.profileName || "Misafir",
-      games
-    };
-    const blob = new Blob([JSON.stringify(payload, null, 2)], {
-      type: "application/json"
-    });
+    const accountLabel = steamProfile?.personaName || account?.profileName || "Misafir";
+    const blob = new Blob(
+      [
+        JSON.stringify(
+          {
+            exportedAt: new Date().toISOString(),
+            account: accountLabel,
+            steamProfile,
+            badgesInfo,
+            games
+          },
+          null,
+          2
+        )
+      ],
+      { type: "application/json" }
+    );
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = `steam-kutuphane-${(
-      steamProfile?.personaName ||
-      account?.profileName ||
-      "misafir"
-    ).toLowerCase()}.json`;
+    link.download = `steam-kutuphane-${accountLabel.toLowerCase()}.json`;
     link.click();
     URL.revokeObjectURL(url);
   };
@@ -820,23 +818,25 @@ export default function App() {
         const parsed = JSON.parse(String(event.target?.result || ""));
         const list = Array.isArray(parsed) ? parsed : parsed?.games;
         if (!Array.isArray(list)) {
-          setSteamMessage({
-            type: "error",
-            text: "Geçersiz JSON yedek dosyası."
-          });
+          setSteamMessage({ type: "error", text: "Geçersiz JSON yedek dosyası." });
           return;
         }
-        updateGamesAndPersist(list.map(normalizeGame));
+        const importedProfile = parsed?.steamProfile || steamProfile;
+        const importedBadges = parsed?.badgesInfo || badgesInfo;
+        if (parsed?.steamProfile) setSteamProfile(parsed.steamProfile);
+        if (parsed?.badgesInfo) setBadgesInfo(parsed.badgesInfo);
+
+        updateGamesAndPersist(list.map(normalizeGame), {
+          steamProfile: importedProfile,
+          badgesInfo: importedBadges
+        });
         setHighlightedPick(null);
         setSteamMessage({
           type: "success",
           text: `${list.length} oyun JSON yedeğinden başarıyla geri yüklendi.`
         });
       } catch {
-        setSteamMessage({
-          type: "error",
-          text: "JSON dosyası okunamadı."
-        });
+        setSteamMessage({ type: "error", text: "JSON dosyası okunamadı." });
       }
     };
     reader.readAsText(file);
@@ -865,12 +865,11 @@ export default function App() {
 
   const handleSendVerificationCode = async (e) => {
     e.preventDefault();
-    const cleanEmail = emailInput.trim().toLowerCase();
+    const cleanEmail = normalizeEmailKey(emailInput);
     const cleanName = profileNameInput.trim();
     if (!cleanEmail) return;
 
     const existingUser = registeredUsers[cleanEmail];
-
     if (authMode === "signup") {
       if (!cleanName) return;
       if (existingUser) {
@@ -879,17 +878,12 @@ export default function App() {
         );
         return;
       }
-    }
-
-    if (authMode === "login" && !existingUser) {
+    } else if (!existingUser) {
       setAuthError(
         "Bu e-posta ile kayıtlı bir hesap bulunamadı. Önce 'Kayıt Ol' sekmesinden hesap oluşturun."
       );
       return;
     }
-
-    const targetName =
-      authMode === "signup" ? cleanName : existingUser.profileName;
 
     setIsAuthLoading(true);
     setAuthError("");
@@ -901,7 +895,7 @@ export default function App() {
         body: JSON.stringify({
           action: "send",
           email: cleanEmail,
-          profileName: targetName
+          profileName: authMode === "signup" ? cleanName : existingUser.profileName
         })
       });
 
@@ -924,7 +918,7 @@ export default function App() {
 
   const handleVerifyCodeAndAuth = async (e) => {
     e.preventDefault();
-    const cleanEmail = emailInput.trim().toLowerCase();
+    const cleanEmail = normalizeEmailKey(emailInput);
     const cleanName = profileNameInput.trim();
     if (!enteredCode.trim()) return;
 
@@ -950,7 +944,7 @@ export default function App() {
         return;
       }
 
-      const existingUser = registeredUsers[cleanEmail];
+      const storedUsers = readStorageJson(REGISTERED_USERS_KEY, registeredUsers);
       const finalAccount =
         authMode === "signup"
           ? {
@@ -960,12 +954,9 @@ export default function App() {
               verified: true,
               createdAt: new Date().toISOString()
             }
-          : existingUser;
+          : storedUsers[cleanEmail] || registeredUsers[cleanEmail];
 
-      if (authMode === "signup") {
-        saveRegisteredUser(finalAccount);
-      }
-
+      if (authMode === "signup") saveRegisteredUser(finalAccount);
       completeUserLogin(finalAccount);
 
       setEmailInput("");
@@ -1005,8 +996,9 @@ export default function App() {
       prev.map((game) => {
         if (game.id !== id) return game;
         const existing = game.tags || [];
-        if (existing.includes(clean)) return game;
-        return { ...game, tags: [...existing, clean] };
+        return existing.includes(clean)
+          ? game
+          : { ...game, tags: [...existing, clean] };
       })
     );
     setNewTagText("");
@@ -1018,29 +1010,30 @@ export default function App() {
       recommendedGames.length > 0 ? recommendedGames.map((r) => r.game) : games;
     if (pool.length === 0) return;
 
-    const weightedPool = [];
-    for (const game of pool) {
+    const weightedPool = pool.flatMap((game) => {
       const matchesTop =
         dominantCategory &&
         (game.genre === dominantCategory.name ||
           (game.tags || []).includes(dominantCategory.name));
       const weight = game.wantToPlay ? 4 : matchesTop ? 3 : 1;
-      for (let i = 0; i < weight; i++) {
-        weightedPool.push(game);
-      }
-    }
+      return Array(weight).fill(game);
+    });
 
     const picked = weightedPool[Math.floor(Math.random() * weightedPool.length)];
     const reason = dominantCategory
       ? `${dominantCategory.name} alanında toplam ${dominantCategory.hours} saat oynadınız; bu öneri saat ağırlığınıza göre seçildi.`
-      : `Kütüphanenizdeki oynama sürelerine göre öne çıkan seçenek.`;
+      : "Kütüphanenizdeki oynama sürelerine göre öne çıkan seçenek.";
 
     setHighlightedPick({ game: picked, reason });
   };
 
   const handleResetData = () => {
-    const fresh = getFreshShowcaseGames();
-    updateGamesAndPersist(fresh);
+    setSteamProfile(null);
+    setBadgesInfo(DEFAULT_BADGES_STATE);
+    updateGamesAndPersist(getFreshShowcaseGames(), {
+      steamProfile: null,
+      badgesInfo: DEFAULT_BADGES_STATE
+    });
     setHighlightedPick(null);
     setOnlyUnplayedHours(false);
     setSteamMessage({ type: "", text: "" });
@@ -1074,9 +1067,7 @@ export default function App() {
       game.totalAchievements > 0
         ? Math.min(
             100,
-            Math.round(
-              (game.unlockedAchievements / game.totalAchievements) * 100
-            )
+            Math.round((game.unlockedAchievements / game.totalAchievements) * 100)
           )
         : 0;
     const statusKey = STATUS_STYLES[game.status] ? game.status : "Oynanmadı";
@@ -1093,9 +1084,7 @@ export default function App() {
           <span
             className={`absolute bottom-2.5 left-3 inline-flex items-center gap-1.5 rounded-full bg-ink-950/85 px-2.5 py-1 text-xs font-semibold ${STATUS_STYLES[statusKey]}`}
           >
-            <span
-              className={`h-1.5 w-1.5 rounded-full ${STATUS_DOT[statusKey]}`}
-            />
+            <span className={`h-1.5 w-1.5 rounded-full ${STATUS_DOT[statusKey]}`} />
             {game.status}
           </span>
 
@@ -1110,9 +1099,7 @@ export default function App() {
             }`}
           >
             <Bookmark
-              className={`h-3.5 w-3.5 ${
-                game.wantToPlay ? "fill-ink-950" : ""
-              }`}
+              className={`h-3.5 w-3.5 ${game.wantToPlay ? "fill-ink-950" : ""}`}
             />
             {game.wantToPlay ? "Listede" : "İstiyorum"}
           </button>
@@ -1273,7 +1260,6 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-ink-950 text-mist-100">
-      {/* Üst bar: logo, hesap, sekmeler */}
       <header className="sticky top-0 z-40 border-b border-ink-700 bg-ink-950/90 backdrop-blur">
         <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-4">
           <div className="flex items-center gap-2.5">
@@ -1360,7 +1346,6 @@ export default function App() {
       </header>
 
       <main className="mx-auto max-w-6xl px-4 pb-16">
-        {/* Karşılama + Steam içe aktarma */}
         <section className="py-10">
           <h1 className="font-display max-w-2xl text-3xl leading-tight font-bold text-white sm:text-4xl">
             Steam kütüphaneni düzene sok, sıradaki oyununu kolayca seç.
@@ -1417,7 +1402,6 @@ export default function App() {
           )}
         </section>
 
-        {/* Profil ve araçlar */}
         <section className="mb-8 flex flex-col gap-3 border-y border-ink-700 py-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-3">
             {steamProfile?.avatar ? (
@@ -1509,7 +1493,6 @@ export default function App() {
           </div>
         </section>
 
-        {/* SEKME 1: KÜTÜPHANE / POPÜLER OYUNLAR */}
         {activeTab === "library" && (
           <>
             <section className="mb-8 grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-ink-700 bg-ink-700 sm:grid-cols-3 lg:grid-cols-5">
@@ -1619,7 +1602,6 @@ export default function App() {
           </>
         )}
 
-        {/* SEKME 2: NE OYNASAM? */}
         {activeTab === "advisor" && (
           <section className="space-y-6">
             <div className="rounded-lg border border-ink-700 bg-ink-900 p-5 sm:p-6">
@@ -1706,7 +1688,6 @@ export default function App() {
           </section>
         )}
 
-        {/* SEKME 3: İSTEK LİSTEM */}
         {activeTab === "wishlist" && (
           <section className="space-y-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1754,7 +1735,6 @@ export default function App() {
         )}
       </main>
 
-      {/* Giriş / Kayıt / Kod doğrulama penceresi */}
       {isAuthModalOpen && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-ink-950/80 p-4 backdrop-blur-sm"
