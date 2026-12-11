@@ -7,7 +7,6 @@ import {
   RotateCcw,
   Search,
   X,
-  Tag,
   Shuffle,
   Plus,
   CloudDownload,
@@ -24,7 +23,10 @@ import {
   Check,
   Flame,
   Mail,
-  UserPlus
+  UserPlus,
+  Award,
+  ExternalLink,
+  ImageOff
 } from "lucide-react";
 
 const ACCOUNT_STORAGE_KEY = "steam_hub_single_account_v4";
@@ -96,38 +98,228 @@ const POPULAR_SHOWCASE_GAMES = [
     coverUrl: "https://cdn.akamai.steamstatic.com/steam/apps/413150/header.jpg"
   },
   {
-    id: 292030,
-    title: "The Witcher 3: Wild Hunt",
-    genre: "RPG",
+    id: 4704690,
+    title: "MECCHA CHAMELEON",
+    genre: "Basit Eğlence",
     hoursPlayed: 0,
     unlockedAchievements: 0,
-    totalAchievements: 78,
+    totalAchievements: 0,
     status: "Oynanmadı",
-    tags: ["Popüler", "Hikayeli"],
+    tags: ["Popüler", "Çok Oyunculu", "Parti"],
     wantToPlay: false,
-    coverUrl: "https://cdn.akamai.steamstatic.com/steam/apps/292030/header.jpg"
+    coverUrl:
+      "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/4704690/header.jpg"
   }
 ];
 
 const STATUS_OPTIONS = ["Oynanıyor", "Tamamlandı", "Sırada", "Oynanmadı", "Bırakıldı"];
 
 const STATUS_STYLES = {
-  "Oynanıyor": "text-emerald-300",
-  "Tamamlandı": "text-sky-300",
-  "Sırada": "text-amber-300",
-  "Oynanmadı": "text-violet-300",
-  "Bırakıldı": "text-rose-300",
+  Oynanıyor: "text-emerald-300",
+  Tamamlandı: "text-sky-300",
+  Sırada: "text-amber-300",
+  Oynanmadı: "text-violet-300",
+  Bırakıldı: "text-rose-300"
 };
 
 const STATUS_DOT = {
-  "Oynanıyor": "bg-emerald-400",
-  "Tamamlandı": "bg-sky-400",
-  "Sırada": "bg-amber-400",
-  "Oynanmadı": "bg-violet-400",
-  "Bırakıldı": "bg-rose-400",
+  Oynanıyor: "bg-emerald-400",
+  Tamamlandı: "bg-sky-400",
+  Sırada: "bg-amber-400",
+  Oynanmadı: "bg-violet-400",
+  Bırakıldı: "bg-rose-400"
 };
 
 const QUICK_TAGS = ["Kafa Dinlemelik", "Hikayeli", "Uzun Soluklu", "Tek Oturuşluk"];
+
+const STORE_COVER_CACHE = new Map();
+
+function SgmLogo({ className = "h-8 w-8" }) {
+  return (
+    <svg
+      viewBox="0 0 64 64"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      className={className}
+      aria-hidden="true"
+    >
+      <rect width="64" height="64" rx="14" fill="#101722" stroke="#5db7f4" strokeWidth="2.2" />
+      <path
+        d="M27 16H17.5C14.46 16 12 18.46 12 21.5C12 24.54 14.46 27 17.5 27H23.5C26.54 27 29 29.46 29 32.5C29 35.54 26.54 38 23.5 38H13"
+        stroke="#5db7f4"
+        strokeWidth="4.2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M41 24.5C39.2 21.8 36.2 20 32.8 20C27.3 20 23 24.5 23 30.5C23 36.5 27.3 41 32.8 41C37.4 41 41.2 37.9 42.3 33.5H34.5"
+        stroke="#f0b84a"
+        strokeWidth="4.2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M32 48V29L41.5 39.5L51 29V48"
+        stroke="#e9eef5"
+        strokeWidth="4.2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function buildInitialCoverCandidates(game) {
+  const urls = [];
+  if (game?.coverUrl) urls.push(game.coverUrl);
+
+  const appId = game?.id || game?.appid;
+  if (appId) {
+    urls.push(
+      `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${appId}/header.jpg`,
+      `https://cdn.akamai.steamstatic.com/steam/apps/${appId}/header.jpg`
+    );
+  }
+
+  return Array.from(new Set(urls.filter(Boolean)));
+}
+
+function GameCoverImage({ game, variant = "card" }) {
+  const appId = game?.id || game?.appid;
+  const initialCandidates = buildInitialCoverCandidates(game);
+
+  const [candidates, setCandidates] = useState(initialCandidates);
+  const [candidateIndex, setCandidateIndex] = useState(0);
+  const [stage, setStage] = useState(
+    initialCandidates.length > 0 ? "cdn" : "store_lookup"
+  );
+
+  useEffect(() => {
+    const fresh = buildInitialCoverCandidates(game);
+    setCandidates(fresh);
+    setCandidateIndex(0);
+    setStage(fresh.length > 0 ? "cdn" : "store_lookup");
+  }, [appId, game?.coverUrl]);
+
+  useEffect(() => {
+    if (stage !== "store_lookup") return;
+
+    if (!appId) {
+      setStage("fallback");
+      return;
+    }
+
+    let cancelled = false;
+
+    const lookupStoreCover = async () => {
+      if (STORE_COVER_CACHE.has(appId)) {
+        const cached = STORE_COVER_CACHE.get(appId);
+        if (!cancelled) {
+          if (cached && !candidates.includes(cached)) {
+            setCandidates((prev) => [...prev, cached]);
+            setCandidateIndex(candidates.length);
+            setStage("store_image");
+          } else {
+            setStage("fallback");
+          }
+        }
+        return;
+      }
+
+      try {
+        const res = await fetch(`/api/steam?coverFor=${encodeURIComponent(appId)}`);
+        const data = await res.json();
+        const storeUrl = data?.coverUrl || null;
+        STORE_COVER_CACHE.set(appId, storeUrl);
+
+        if (!cancelled) {
+          if (storeUrl && !candidates.includes(storeUrl)) {
+            setCandidates((prev) => [...prev, storeUrl]);
+            setCandidateIndex(candidates.length);
+            setStage("store_image");
+          } else {
+            setStage("fallback");
+          }
+        }
+      } catch {
+        STORE_COVER_CACHE.set(appId, null);
+        if (!cancelled) setStage("fallback");
+      }
+    };
+
+    lookupStoreCover();
+    return () => {
+      cancelled = true;
+    };
+  }, [stage, appId, candidates]);
+
+  const handleImageError = () => {
+    if (candidateIndex + 1 < candidates.length) {
+      setCandidateIndex((prev) => prev + 1);
+      return;
+    }
+
+    if (stage === "cdn") {
+      setStage("store_lookup");
+    } else {
+      setStage("fallback");
+    }
+  };
+
+  if (variant === "compact") {
+    if (stage === "fallback") {
+      return (
+        <div className="flex h-14 w-28 shrink-0 items-center justify-center rounded-md border border-ink-700 bg-ink-800 px-2 text-center text-[10px] leading-tight text-mist-300">
+          Beta sürüm · Görsel yok
+        </div>
+      );
+    }
+
+    if (stage === "store_lookup") {
+      return <div className="h-14 w-28 shrink-0 animate-pulse rounded-md bg-ink-800" />;
+    }
+
+    return (
+      <img
+        src={candidates[candidateIndex]}
+        alt={game.title}
+        onError={handleImageError}
+        className="h-14 w-28 shrink-0 rounded-md object-cover"
+      />
+    );
+  }
+
+  if (stage === "fallback") {
+    return (
+      <div className="flex h-full w-full flex-col items-center justify-center gap-1.5 bg-gradient-to-br from-ink-800 via-ink-900 to-ink-950 px-4 text-center">
+        <div className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-ink-600 bg-ink-800 text-mist-300">
+          <ImageOff className="h-4 w-4" />
+        </div>
+        <p className="text-xs font-medium text-mist-300">
+          Oyun beta sürümünde olduğundan kapak fotoğrafı çekilemiyor
+        </p>
+      </div>
+    );
+  }
+
+  if (stage === "store_lookup") {
+    return (
+      <div className="flex h-full w-full items-center justify-center bg-ink-800/80 text-xs text-mist-500">
+        Mağaza kapağı aranıyor...
+      </div>
+    );
+  }
+
+  return (
+    <img
+      src={candidates[candidateIndex]}
+      alt={game.title}
+      loading="lazy"
+      onError={handleImageError}
+      className="h-full w-full object-cover"
+    />
+  );
+}
 
 function normalizeGame(game) {
   return {
@@ -137,7 +329,7 @@ function normalizeGame(game) {
     unlockedAchievements: Number(game.unlockedAchievements) || 0,
     totalAchievements: Number(game.totalAchievements) || 0,
     tags: Array.isArray(game.tags) ? game.tags : [],
-    wantToPlay: Boolean(game.wantToPlay),
+    wantToPlay: Boolean(game.wantToPlay)
   };
 }
 
@@ -157,6 +349,65 @@ function loadUserGamesFromStorage(email) {
   } catch {
     return getFreshShowcaseGames();
   }
+}
+
+function extractSteamProfile(data) {
+  const raw = data?.player || data?.profile || data?.steamProfile || null;
+  if (!raw || typeof raw !== "object") return null;
+
+  const personaName =
+    raw.personaname || raw.personaName || raw.profileName || raw.name || "";
+  const avatar =
+    raw.avatarfull || raw.avatarFull || raw.avatarmedium || raw.avatar || "";
+  const steamId = raw.steamid || raw.steamId || data?.steamId || "";
+  const profileUrl =
+    raw.profileurl ||
+    raw.profileUrl ||
+    (steamId ? `https://steamcommunity.com/profiles/${steamId}` : "");
+
+  if (!personaName && !avatar && !steamId) return null;
+
+  return {
+    personaName: personaName || `Steam (${steamId})`,
+    avatar,
+    steamId,
+    profileUrl
+  };
+}
+
+function extractBadgesSummary(data) {
+  const explicitCount =
+    typeof data?.badgeCount === "number"
+      ? data.badgeCount
+      : typeof data?.badges?.badge_count === "number"
+      ? data.badges.badge_count
+      : typeof data?.badges?.total === "number"
+      ? data.badges.total
+      : Array.isArray(data?.badges)
+      ? data.badges.length
+      : Array.isArray(data?.badges?.badges)
+      ? data.badges.badges.length
+      : null;
+
+  const isPrivateOrMissing =
+    Boolean(data?.badgesPrivate) ||
+    Boolean(data?.badgesError) ||
+    explicitCount === null;
+
+  const playerXp =
+    data?.badges?.player_xp ?? data?.playerXp ?? null;
+  const playerLevel =
+    data?.badges?.player_level ?? data?.playerLevel ?? null;
+
+  return {
+    count: isPrivateOrMissing ? null : explicitCount,
+    isPrivateOrMissing,
+    subText: isPrivateOrMissing
+      ? "Kullanıcı profil gizliliğinden kaynaklı kullanıcı gizlilik kısmı açılmalıdır."
+      : playerLevel !== null
+      ? `Seviye ${playerLevel}${playerXp !== null ? ` · ${playerXp} XP` : ""}`
+      : "Herkese açık Steam rozetleri"
+  };
 }
 
 function decodeJwtPayload(token) {
@@ -195,6 +446,14 @@ export default function App() {
     } catch {
       return null;
     }
+  });
+
+  const [steamProfile, setSteamProfile] = useState(null);
+  const [badgesInfo, setBadgesInfo] = useState({
+    count: null,
+    isPrivateOrMissing: true,
+    subText:
+      "Kullanıcı profil gizliliğinden kaynaklı kullanıcı gizlilik kısmı açılmalıdır."
   });
 
   const [games, setGames] = useState(() => {
@@ -276,6 +535,13 @@ export default function App() {
 
   const handleLogout = () => {
     setAccount(null);
+    setSteamProfile(null);
+    setBadgesInfo({
+      count: null,
+      isPrivateOrMissing: true,
+      subText:
+        "Kullanıcı profil gizliliğinden kaynaklı kullanıcı gizlilik kısmı açılmalıdır."
+    });
     localStorage.removeItem(ACCOUNT_STORAGE_KEY);
     setGames(getFreshShowcaseGames());
     setHighlightedPick(null);
@@ -364,7 +630,8 @@ export default function App() {
   const unplayedGames = games.filter(
     (g) => g.status === "Oynanmadı" || Number(g.hoursPlayed) === 0
   ).length;
-  const completionRate = totalGames > 0 ? Math.round((completedGames / totalGames) * 100) : 0;
+  const completionRate =
+    totalGames > 0 ? Math.round((completedGames / totalGames) * 100) : 0;
   const totalHours = Math.round(
     games.reduce((acc, g) => acc + (Number(g.hoursPlayed) || 0), 0)
   );
@@ -373,8 +640,12 @@ export default function App() {
     (acc, g) => acc + (Number(g.unlockedAchievements) || 0),
     0
   );
-  const totalAch = games.reduce((acc, g) => acc + (Number(g.totalAchievements) || 0), 0);
-  const achievementRate = totalAch > 0 ? Math.round((totalUnlockedAch / totalAch) * 100) : 0;
+  const totalAch = games.reduce(
+    (acc, g) => acc + (Number(g.totalAchievements) || 0),
+    0
+  );
+  const achievementRate =
+    totalAch > 0 ? Math.round((totalUnlockedAch / totalAch) * 100) : 0;
 
   const categoryHoursMap = games.reduce((acc, game) => {
     const hours = Number(game.hoursPlayed) || 0;
@@ -383,7 +654,8 @@ export default function App() {
     const bucketKey =
       game.genre && game.genre !== "Steam"
         ? game.genre
-        : (game.tags || []).find((t) => t !== "Steam" && t !== "Oynanmadı") || "Steam";
+        : (game.tags || []).find((t) => t !== "Steam" && t !== "Oynanmadı") ||
+          "Steam";
 
     acc[bucketKey] = (acc[bucketKey] || 0) + hours;
     return acc;
@@ -403,7 +675,8 @@ export default function App() {
 
     const scored = pool.map((g) => {
       const matchesGenre = dominantCategory && g.genre === dominantCategory.name;
-      const matchesTag = dominantCategory && (g.tags || []).includes(dominantCategory.name);
+      const matchesTag =
+        dominantCategory && (g.tags || []).includes(dominantCategory.name);
       const score =
         (g.wantToPlay ? 4 : 0) +
         (matchesGenre ? 3 : 0) +
@@ -421,9 +694,13 @@ export default function App() {
   })();
 
   const wantToPlayGames = games.filter((g) => g.wantToPlay);
-  const wishlistTags = Array.from(new Set(wantToPlayGames.flatMap((g) => g.tags || [])));
+  const wishlistTags = Array.from(
+    new Set(wantToPlayGames.flatMap((g) => g.tags || []))
+  );
   const filteredWishlist = wantToPlayGames.filter((g) =>
-    wishlistTagFilter === "Tümü" ? true : (g.tags || []).includes(wishlistTagFilter)
+    wishlistTagFilter === "Tümü"
+      ? true
+      : (g.tags || []).includes(wishlistTagFilter)
   );
 
   const filteredGames = games
@@ -433,17 +710,28 @@ export default function App() {
         game.title.toLowerCase().includes(q) ||
         (game.genre || "").toLowerCase().includes(q) ||
         (game.tags || []).some((t) => t.toLowerCase().includes(q));
-      const matchesStatus = statusFilter === "Tümü" || game.status === statusFilter;
-      const matchesTag = tagFilter === "Tümü" || (game.tags || []).includes(tagFilter);
-      const matchesZeroHours = !onlyUnplayedHours || Number(game.hoursPlayed) === 0;
+      const matchesStatus =
+        statusFilter === "Tümü" || game.status === statusFilter;
+      const matchesTag =
+        tagFilter === "Tümü" || (game.tags || []).includes(tagFilter);
+      const matchesZeroHours =
+        !onlyUnplayedHours || Number(game.hoursPlayed) === 0;
       return matchesSearch && matchesStatus && matchesTag && matchesZeroHours;
     })
     .sort((a, b) => {
-      if (sortBy === "hoursDesc") return (Number(b.hoursPlayed) || 0) - (Number(a.hoursPlayed) || 0);
-      if (sortBy === "hoursAsc") return (Number(a.hoursPlayed) || 0) - (Number(b.hoursPlayed) || 0);
+      if (sortBy === "hoursDesc")
+        return (Number(b.hoursPlayed) || 0) - (Number(a.hoursPlayed) || 0);
+      if (sortBy === "hoursAsc")
+        return (Number(a.hoursPlayed) || 0) - (Number(b.hoursPlayed) || 0);
       if (sortBy === "achDesc") {
-        const pctA = a.totalAchievements > 0 ? a.unlockedAchievements / a.totalAchievements : -1;
-        const pctB = b.totalAchievements > 0 ? b.unlockedAchievements / b.totalAchievements : -1;
+        const pctA =
+          a.totalAchievements > 0
+            ? a.unlockedAchievements / a.totalAchievements
+            : -1;
+        const pctB =
+          b.totalAchievements > 0
+            ? b.unlockedAchievements / b.totalAchievements
+            : -1;
         return pctB - pctA;
       }
       if (sortBy === "title") return a.title.localeCompare(b.title);
@@ -459,7 +747,9 @@ export default function App() {
 
     try {
       const res = await fetch(
-        `/api/steam?input=${encodeURIComponent(steamInput.trim())}&includeAchievements=true`
+        `/api/steam?input=${encodeURIComponent(
+          steamInput.trim()
+        )}&includeAchievements=true&includeBadges=true`
       );
       const data = await res.json();
 
@@ -470,6 +760,12 @@ export default function App() {
         });
         return;
       }
+
+      const parsedProfile = extractSteamProfile(data);
+      const parsedBadges = extractBadgesSummary(data);
+
+      setSteamProfile(parsedProfile);
+      setBadgesInfo(parsedBadges);
 
       const normalized = data.games.map(normalizeGame);
       updateGamesAndPersist(normalized);
@@ -496,7 +792,7 @@ export default function App() {
   const handleExportJson = () => {
     const payload = {
       exportedAt: new Date().toISOString(),
-      account: account?.profileName || "Misafir",
+      account: steamProfile?.personaName || account?.profileName || "Misafir",
       games
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], {
@@ -505,7 +801,11 @@ export default function App() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = `steam-kutuphane-${(account?.profileName || "misafir").toLowerCase()}.json`;
+    link.download = `steam-kutuphane-${(
+      steamProfile?.personaName ||
+      account?.profileName ||
+      "misafir"
+    ).toLowerCase()}.json`;
     link.click();
     URL.revokeObjectURL(url);
   };
@@ -544,7 +844,7 @@ export default function App() {
   };
 
   const handleCopySummary = async () => {
-    const label = account?.profileName || "Misafir";
+    const label = steamProfile?.personaName || account?.profileName || "Misafir";
     const summaryText = `Steam Kütüphane Özeti (${label}): ${totalGames} oyun, ${totalHours} sa toplam süre, %${completionRate} bitirme oranı, %${achievementRate} başarım (${totalUnlockedAch}/${totalAch}).`;
     try {
       await navigator.clipboard.writeText(summaryText);
@@ -588,7 +888,8 @@ export default function App() {
       return;
     }
 
-    const targetName = authMode === "signup" ? cleanName : existingUser.profileName;
+    const targetName =
+      authMode === "signup" ? cleanName : existingUser.profileName;
 
     setIsAuthLoading(true);
     setAuthError("");
@@ -713,7 +1014,8 @@ export default function App() {
   };
 
   const handlePickWeightedGame = () => {
-    const pool = recommendedGames.length > 0 ? recommendedGames.map((r) => r.game) : games;
+    const pool =
+      recommendedGames.length > 0 ? recommendedGames.map((r) => r.game) : games;
     if (pool.length === 0) return;
 
     const weightedPool = [];
@@ -752,15 +1054,30 @@ export default function App() {
     "inline-flex items-center justify-center gap-2 rounded-lg bg-steam px-4 py-2 text-sm font-semibold text-ink-950 transition hover:bg-white disabled:opacity-60 cursor-pointer";
 
   const TABS = [
-    { id: "library", label: account ? "Kütüphane" : "Popüler Oyunlar", count: totalGames, icon: Library },
+    {
+      id: "library",
+      label: account || steamProfile ? "Kütüphane" : "Popüler Oyunlar",
+      count: totalGames,
+      icon: Library
+    },
     { id: "advisor", label: "Ne Oynasam?", icon: HelpCircle },
-    { id: "wishlist", label: "İstek Listem", count: wantToPlayGames.length, icon: Bookmark }
+    {
+      id: "wishlist",
+      label: "İstek Listem",
+      count: wantToPlayGames.length,
+      icon: Bookmark
+    }
   ];
 
   const renderGameCard = (game) => {
     const gameAchPercent =
       game.totalAchievements > 0
-        ? Math.min(100, Math.round((game.unlockedAchievements / game.totalAchievements) * 100))
+        ? Math.min(
+            100,
+            Math.round(
+              (game.unlockedAchievements / game.totalAchievements) * 100
+            )
+          )
         : 0;
     const statusKey = STATUS_STYLES[game.status] ? game.status : "Oynanmadı";
 
@@ -770,21 +1087,15 @@ export default function App() {
         className="flex flex-col overflow-hidden rounded-lg border border-ink-700 bg-ink-900 transition-colors hover:border-ink-500"
       >
         <div className="relative aspect-[460/215] w-full overflow-hidden bg-ink-800">
-          <img
-            src={game.coverUrl}
-            alt={game.title}
-            loading="lazy"
-            className="h-full w-full object-cover"
-            onError={(e) => {
-              e.currentTarget.style.display = "none";
-            }}
-          />
+          <GameCoverImage game={game} variant="card" />
           <div className="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-ink-950/85 to-transparent" />
 
           <span
             className={`absolute bottom-2.5 left-3 inline-flex items-center gap-1.5 rounded-full bg-ink-950/85 px-2.5 py-1 text-xs font-semibold ${STATUS_STYLES[statusKey]}`}
           >
-            <span className={`h-1.5 w-1.5 rounded-full ${STATUS_DOT[statusKey]}`} />
+            <span
+              className={`h-1.5 w-1.5 rounded-full ${STATUS_DOT[statusKey]}`}
+            />
             {game.status}
           </span>
 
@@ -798,14 +1109,20 @@ export default function App() {
                 : "bg-ink-950/75 text-mist-100 hover:bg-ink-950"
             }`}
           >
-            <Bookmark className={`h-3.5 w-3.5 ${game.wantToPlay ? "fill-ink-950" : ""}`} />
+            <Bookmark
+              className={`h-3.5 w-3.5 ${
+                game.wantToPlay ? "fill-ink-950" : ""
+              }`}
+            />
             {game.wantToPlay ? "Listede" : "İstiyorum"}
           </button>
         </div>
 
         <div className="flex flex-1 flex-col gap-4 p-4">
           <div>
-            <h2 className="font-display text-lg leading-snug font-bold text-white">{game.title}</h2>
+            <h2 className="font-display text-lg leading-snug font-bold text-white">
+              {game.title}
+            </h2>
 
             <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
               {(game.tags || []).map((tag, idx) => (
@@ -888,7 +1205,9 @@ export default function App() {
             <div className="mt-4 flex items-center justify-between gap-2 border-t border-ink-700 pt-3">
               <span className="inline-flex items-center gap-1.5 text-xs text-mist-500">
                 <Clock className="h-3.5 w-3.5" />
-                <strong className="font-semibold text-mist-100">{game.hoursPlayed} sa</strong>
+                <strong className="font-semibold text-mist-100">
+                  {game.hoursPlayed} sa
+                </strong>
               </span>
 
               <select
@@ -939,8 +1258,18 @@ export default function App() {
       sub: `${totalUnlockedAch} / ${totalAch} açık`,
       icon: Trophy,
       tone: "text-gold"
+    },
+    {
+      label: "Rozetler",
+      value: badgesInfo.isPrivateOrMissing ? "Gizli" : badgesInfo.count,
+      sub: badgesInfo.subText,
+      icon: Award,
+      tone: "text-amber-300"
     }
   ];
+
+  const displayedProfileName =
+    steamProfile?.personaName || account?.profileName || "Misafir ziyaretçi";
 
   return (
     <div className="min-h-screen bg-ink-950 text-mist-100">
@@ -948,30 +1277,44 @@ export default function App() {
       <header className="sticky top-0 z-40 border-b border-ink-700 bg-ink-950/90 backdrop-blur">
         <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-4">
           <div className="flex items-center gap-2.5">
-            <div className="grid h-8 w-8 place-items-center rounded-md bg-steam text-ink-950">
-              <Gamepad2 className="h-4.5 w-4.5" />
-            </div>
-            <span className="font-display text-base font-bold text-white">SteamGameRecommender</span>
+            <SgmLogo className="h-8 w-8 shrink-0" />
+            <span className="font-display text-base font-bold text-white">
+              SteamGameRecommender
+            </span>
           </div>
 
           <div className="flex items-center gap-2">
-            {account ? (
+            {account || steamProfile ? (
               <>
                 <span className="hidden text-sm text-mist-300 sm:inline">
-                  Merhaba, <strong className="font-semibold text-white">{account.profileName}</strong>
+                  Merhaba,{" "}
+                  <strong className="font-semibold text-white">
+                    {displayedProfileName}
+                  </strong>
                 </span>
-                <button onClick={handleLogout} className={`${ghostBtn} hover:!border-rose-400/50 hover:!text-rose-300`}>
-                  <LogOut className="h-3.5 w-3.5" />
-                  Çıkış Yap
-                </button>
+                {account && (
+                  <button
+                    onClick={handleLogout}
+                    className={`${ghostBtn} hover:!border-rose-400/50 hover:!text-rose-300`}
+                  >
+                    <LogOut className="h-3.5 w-3.5" />
+                    Çıkış Yap
+                  </button>
+                )}
               </>
             ) : (
               <>
-                <button onClick={() => openAuthModal("login")} className={ghostBtn}>
+                <button
+                  onClick={() => openAuthModal("login")}
+                  className={ghostBtn}
+                >
                   <LogIn className="h-3.5 w-3.5" />
                   Giriş Yap
                 </button>
-                <button onClick={() => openAuthModal("signup")} className={`${primaryBtn} !py-1.5 !text-xs`}>
+                <button
+                  onClick={() => openAuthModal("signup")}
+                  className={`${primaryBtn} !py-1.5 !text-xs`}
+                >
                   <UserPlus className="h-3.5 w-3.5" />
                   Kayıt Ol
                 </button>
@@ -980,7 +1323,10 @@ export default function App() {
           </div>
         </div>
 
-        <nav className="mx-auto flex max-w-6xl gap-1 overflow-x-auto px-4" aria-label="Ana sekmeler">
+        <nav
+          className="mx-auto flex max-w-6xl gap-1 overflow-x-auto px-4"
+          aria-label="Ana sekmeler"
+        >
           {TABS.map(({ id, label, count, icon: Icon }) => {
             const active = activeTab === id;
             return (
@@ -999,7 +1345,9 @@ export default function App() {
                 {count !== undefined && (
                   <span
                     className={`rounded-full px-2 py-0.5 text-xs ${
-                      active ? "bg-steam/20 text-steam" : "bg-ink-800 text-mist-500"
+                      active
+                        ? "bg-steam/20 text-steam"
+                        : "bg-ink-800 text-mist-500"
                     }`}
                   >
                     {count}
@@ -1018,21 +1366,29 @@ export default function App() {
             Steam kütüphaneni düzene sok, sıradaki oyununu kolayca seç.
           </h1>
           <p className="mt-3 max-w-2xl text-sm leading-relaxed text-mist-300 sm:text-base">
-            Oynadığın ve satın aldığın tüm oyunları başarım yüzdeleriyle birlikte gör. Her oyunu
-            oynanıyor, tamamlandı, sırada, oynanmadı veya bırakıldı olarak işaretle, kendi
-            etiketlerini ekle ve ne oynayacağına rahatça karar ver.
+            Oynadığın ve satın aldığın tüm oyunları başarım yüzdeleriyle birlikte
+            gör. Her oyunu oynanıyor, tamamlandı, sırada, oynanmadı veya
+            bırakıldı olarak işaretle, kendi etiketlerini ekle ve ne
+            oynayacağına rahatça karar ver.
           </p>
 
-          <form onSubmit={handleAutoFetchSteam} className="mt-6 flex max-w-2xl flex-col gap-2.5 sm:flex-row">
+          <form
+            onSubmit={handleAutoFetchSteam}
+            className="mt-6 flex max-w-2xl flex-col gap-2.5 sm:flex-row"
+          >
             <input
               type="text"
-              placeholder="Steam profil linki, kullanıcı adı veya 17 haneli Steam ID"
+              placeholder="Steam profil linki veya 17 haneli Steam ID girin"
               value={steamInput}
               onChange={(e) => setSteamInput(e.target.value)}
-              aria-label="Steam profili"
+              aria-label="Steam profil linki veya 17 haneli Steam ID"
               className={`${inputBase} flex-1 !py-2.5`}
             />
-            <button type="submit" disabled={isFetchingSteam} className={`${primaryBtn} !py-2.5`}>
+            <button
+              type="submit"
+              disabled={isFetchingSteam}
+              className={`${primaryBtn} !py-2.5`}
+            >
               {isFetchingSteam ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin" />
@@ -1064,20 +1420,52 @@ export default function App() {
         {/* Profil ve araçlar */}
         <section className="mb-8 flex flex-col gap-3 border-y border-ink-700 py-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-3">
-            <div className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-ink-700 font-display text-base font-bold text-steam">
-              {account ? account.profileName.charAt(0).toUpperCase() : <User className="h-4 w-4" />}
-            </div>
+            {steamProfile?.avatar ? (
+              <img
+                src={steamProfile.avatar}
+                alt={steamProfile.personaName}
+                className="h-11 w-11 shrink-0 rounded-full border border-steam/50 object-cover"
+              />
+            ) : (
+              <div className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-ink-700 font-display text-base font-bold text-steam">
+                {account ? (
+                  account.profileName.charAt(0).toUpperCase()
+                ) : (
+                  <User className="h-4 w-4" />
+                )}
+              </div>
+            )}
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-x-2 text-sm">
                 <span className="font-semibold text-white">
-                  {account ? account.profileName : "Misafir ziyaretçi"}
+                  {displayedProfileName}
                 </span>
-                {account && <span className="truncate text-mist-500">{account.email}</span>}
+                {steamProfile?.profileUrl ? (
+                  <a
+                    href={steamProfile.profileUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 text-xs text-steam hover:underline"
+                  >
+                    Steam Profili
+                    <ExternalLink className="h-3 w-3" />
+                  </a>
+                ) : (
+                  account && (
+                    <span className="truncate text-mist-500">
+                      {account.email}
+                    </span>
+                  )
+                )}
               </div>
               <p className="text-xs text-mist-500">
-                {account
+                {steamProfile
+                  ? `Steam profili bağlı${
+                      steamProfile.steamId ? ` · ID: ${steamProfile.steamId}` : ""
+                    }`
+                  : account
                   ? "Kütüphanen, durumların, etiketlerin ve istek listen hesabına özel saklanır."
-                  : "Şu an popüler oyunları görüyorsun. Kendi kütüphaneni saklamak için giriş yap."}
+                  : "Şu an popüler oyunları görüyorsun. Kendi kütüphaneni saklamak için giriş yap veya Steam profili çek."}
               </p>
             </div>
           </div>
@@ -1100,7 +1488,10 @@ export default function App() {
               <Download className="h-3.5 w-3.5" />
               JSON İndir
             </button>
-            <button onClick={() => fileInputRef.current?.click()} className={ghostBtn}>
+            <button
+              onClick={() => fileInputRef.current?.click()}
+              className={ghostBtn}
+            >
               <Upload className="h-3.5 w-3.5" />
               JSON Yükle
             </button>
@@ -1121,14 +1512,16 @@ export default function App() {
         {/* SEKME 1: KÜTÜPHANE / POPÜLER OYUNLAR */}
         {activeTab === "library" && (
           <>
-            <section className="mb-8 grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-ink-700 bg-ink-700 lg:grid-cols-4">
+            <section className="mb-8 grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-ink-700 bg-ink-700 sm:grid-cols-3 lg:grid-cols-5">
               {stats.map(({ label, value, sub, icon: Icon, tone, bar }) => (
                 <div key={label} className="bg-ink-900 p-4 sm:p-5">
                   <div className="flex items-center justify-between text-sm text-mist-500">
                     {label}
-                    <Icon className={`h-4 w-4 ${tone}`} />
+                    <Icon className={`h-4 w-4 shrink-0 ${tone}`} />
                   </div>
-                  <p className="mt-2 font-display text-2xl font-bold text-white sm:text-3xl">{value}</p>
+                  <p className="mt-2 font-display text-2xl font-bold text-white sm:text-3xl">
+                    {value}
+                  </p>
                   {bar !== undefined && (
                     <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-ink-700">
                       <div
@@ -1137,7 +1530,9 @@ export default function App() {
                       />
                     </div>
                   )}
-                  <p className="mt-1.5 text-xs text-mist-500">{sub}</p>
+                  <p className="mt-1.5 leading-snug text-xs text-mist-500">
+                    {sub}
+                  </p>
                 </div>
               ))}
             </section>
@@ -1165,11 +1560,15 @@ export default function App() {
                       : "border-ink-600 bg-ink-900 text-mist-300 hover:border-ink-500"
                   }`}
                 >
-                  <Flame className="h-4 w-4" />
-                  0 saat oynananlar
+                  <Flame className="h-4 w-4" />0 saat oynananlar
                 </button>
 
-                <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} aria-label="Duruma göre filtrele" className={`${inputBase} cursor-pointer`}>
+                <select
+                  value={statusFilter}
+                  onChange={(e) => setStatusFilter(e.target.value)}
+                  aria-label="Duruma göre filtrele"
+                  className={`${inputBase} cursor-pointer`}
+                >
                   <option value="Tümü">Tüm durumlar</option>
                   {STATUS_OPTIONS.map((st) => (
                     <option key={st} value={st}>
@@ -1178,7 +1577,12 @@ export default function App() {
                   ))}
                 </select>
 
-                <select value={tagFilter} onChange={(e) => setTagFilter(e.target.value)} aria-label="Etikete göre filtrele" className={`${inputBase} cursor-pointer`}>
+                <select
+                  value={tagFilter}
+                  onChange={(e) => setTagFilter(e.target.value)}
+                  aria-label="Etikete göre filtrele"
+                  className={`${inputBase} cursor-pointer`}
+                >
                   <option value="Tümü">Tüm etiketler</option>
                   {allTags.map((tag) => (
                     <option key={tag} value={tag}>
@@ -1187,7 +1591,12 @@ export default function App() {
                   ))}
                 </select>
 
-                <select value={sortBy} onChange={(e) => setSortBy(e.target.value)} aria-label="Sıralama" className={`${inputBase} cursor-pointer`}>
+                <select
+                  value={sortBy}
+                  onChange={(e) => setSortBy(e.target.value)}
+                  aria-label="Sıralama"
+                  className={`${inputBase} cursor-pointer`}
+                >
                   <option value="default">Varsayılan sıra</option>
                   <option value="hoursDesc">En çok oynanan</option>
                   <option value="hoursAsc">En az oynanan</option>
@@ -1199,7 +1608,8 @@ export default function App() {
 
             {filteredGames.length === 0 ? (
               <div className="rounded-lg border border-dashed border-ink-600 p-10 text-center text-sm text-mist-500">
-                Bu filtrelerle eşleşen oyun yok. Aramayı veya filtreleri değiştirmeyi dene.
+                Bu filtrelerle eşleşen oyun yok. Aramayı veya filtreleri
+                değiştirmeyi dene.
               </div>
             ) : (
               <section className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
@@ -1220,9 +1630,14 @@ export default function App() {
                   </h2>
                   {dominantCategory ? (
                     <p className="mt-1.5 max-w-xl text-sm leading-relaxed text-mist-300">
-                      <strong className="text-gold">{dominantCategory.name}</strong> alanında toplam{" "}
-                      <strong className="text-white">{dominantCategory.hours} saat</strong> oynadın.
-                      Kütüphanende bu çizgiye uyan oyunlar aşağıda.
+                      <strong className="text-gold">
+                        {dominantCategory.name}
+                      </strong>{" "}
+                      alanında toplam{" "}
+                      <strong className="text-white">
+                        {dominantCategory.hours} saat
+                      </strong>{" "}
+                      oynadın. Kütüphanende bu çizgiye uyan oyunlar aşağıda.
                     </p>
                   ) : (
                     <p className="mt-1.5 max-w-xl text-sm leading-relaxed text-mist-300">
@@ -1233,15 +1648,22 @@ export default function App() {
                   {topCategories.length > 0 && (
                     <div className="mt-3 flex flex-wrap gap-2">
                       {topCategories.slice(0, 4).map((cat) => (
-                        <span key={cat.name} className="rounded-md bg-ink-800 px-2.5 py-1 text-xs text-mist-300">
-                          {cat.name}: <strong className="text-gold">{cat.hours} sa</strong>
+                        <span
+                          key={cat.name}
+                          className="rounded-md bg-ink-800 px-2.5 py-1 text-xs text-mist-300"
+                        >
+                          {cat.name}:{" "}
+                          <strong className="text-gold">{cat.hours} sa</strong>
                         </span>
                       ))}
                     </div>
                   )}
                 </div>
 
-                <button onClick={handlePickWeightedGame} className={`${primaryBtn} shrink-0 !bg-gold !px-5 !py-3 hover:!bg-white`}>
+                <button
+                  onClick={handlePickWeightedGame}
+                  className={`${primaryBtn} shrink-0 !bg-gold !px-5 !py-3 hover:!bg-white`}
+                >
                   <Shuffle className="h-4 w-4" />
                   Bana bir oyun seç
                 </button>
@@ -1250,22 +1672,21 @@ export default function App() {
               {highlightedPick && (
                 <div className="mt-5 flex items-center justify-between gap-4 rounded-lg border border-gold/40 bg-gold/10 p-3 sm:p-4">
                   <div className="flex min-w-0 items-center gap-4">
-                    <img
-                      src={highlightedPick.game.coverUrl}
-                      alt={highlightedPick.game.title}
-                      className="h-14 w-28 shrink-0 rounded-md object-cover"
-                      onError={(e) => {
-                        e.currentTarget.style.display = "none";
-                      }}
+                    <GameCoverImage
+                      game={highlightedPick.game}
+                      variant="compact"
                     />
                     <div className="min-w-0">
                       <div className="font-display text-base font-bold text-white">
                         {highlightedPick.game.title}{" "}
                         <span className="font-sans text-xs font-normal text-gold">
-                          {highlightedPick.game.hoursPlayed} sa · {highlightedPick.game.status}
+                          {highlightedPick.game.hoursPlayed} sa ·{" "}
+                          {highlightedPick.game.status}
                         </span>
                       </div>
-                      <p className="mt-0.5 text-xs text-mist-300">{highlightedPick.reason}</p>
+                      <p className="mt-0.5 text-xs text-mist-300">
+                        {highlightedPick.reason}
+                      </p>
                     </div>
                   </div>
                   <button
@@ -1294,7 +1715,8 @@ export default function App() {
                   İstek listem ({filteredWishlist.length})
                 </h2>
                 <p className="text-sm text-mist-500">
-                  “İstiyorum” ile eklediğin oyunları etiketlerine göre filtrele ve durumlarını yönet.
+                  “İstiyorum” ile eklediğin oyunları etiketlerine göre filtrele
+                  ve durumlarını yönet.
                 </p>
               </div>
 
@@ -1319,8 +1741,9 @@ export default function App() {
 
             {filteredWishlist.length === 0 ? (
               <div className="rounded-lg border border-dashed border-ink-600 p-10 text-center text-sm text-mist-500">
-                Listen henüz boş. Kütüphane veya Ne Oynasam sekmesindeki kartlarda{" "}
-                <strong className="text-gold">İstiyorum</strong> butonuna basarak oyun ekleyebilirsin.
+                Listen henüz boş. Kütüphane veya Ne Oynasam sekmesindeki
+                kartlarda <strong className="text-gold">İstiyorum</strong>{" "}
+                butonuna basarak oyun ekleyebilirsin.
               </div>
             ) : (
               <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
@@ -1354,7 +1777,9 @@ export default function App() {
                       setAuthError("");
                     }}
                     className={`flex-1 rounded-md px-3 py-1.5 text-sm font-semibold transition cursor-pointer ${
-                      authMode === mode ? "bg-ink-600 text-white" : "text-mist-500 hover:text-mist-100"
+                      authMode === mode
+                        ? "bg-ink-600 text-white"
+                        : "text-mist-500 hover:text-mist-100"
                     }`}
                   >
                     {label}
@@ -1379,7 +1804,10 @@ export default function App() {
                     : "Kayıtlı e-posta adresini gir, sana gönderilen doğrulama koduyla giriş yap."}
                 </p>
 
-                <form onSubmit={handleSendVerificationCode} className="space-y-4">
+                <form
+                  onSubmit={handleSendVerificationCode}
+                  className="space-y-4"
+                >
                   <div>
                     <label className="mb-1.5 flex items-center gap-1.5 text-sm font-medium text-mist-100">
                       <Mail className="h-4 w-4 text-mist-500" />
@@ -1413,12 +1841,19 @@ export default function App() {
                   )}
 
                   {authError && (
-                    <p role="alert" className="rounded-lg border border-rose-400/30 bg-rose-400/10 px-3 py-2 text-sm text-rose-200">
+                    <p
+                      role="alert"
+                      className="rounded-lg border border-rose-400/30 bg-rose-400/10 px-3 py-2 text-sm text-rose-200"
+                    >
                       {authError}
                     </p>
                   )}
 
-                  <button type="submit" disabled={isAuthLoading} className={`${primaryBtn} w-full`}>
+                  <button
+                    type="submit"
+                    disabled={isAuthLoading}
+                    className={`${primaryBtn} w-full`}
+                  >
                     {isAuthLoading ? (
                       <>
                         <Loader2 className="h-4 w-4 animate-spin" />
@@ -1442,17 +1877,21 @@ export default function App() {
                   <div ref={googleBtnRef} className="flex justify-center" />
                 ) : (
                   <div className="rounded-lg border border-ink-700 bg-ink-950/60 p-3 text-center text-xs leading-relaxed text-mist-500">
-                    Tek tuşla <strong className="text-mist-100">Gmail ile giriş</strong> butonunu açmak için{" "}
-                    <code className="text-steam">.env.local</code> dosyasına ücretsiz{" "}
-                    <code className="text-steam">VITE_GOOGLE_CLIENT_ID</code> eklemen yeterli.
+                    Tek tuşla{" "}
+                    <strong className="text-mist-100">Gmail ile giriş</strong>{" "}
+                    butonunu açmak için{" "}
+                    <code className="text-steam">.env.local</code> dosyasına
+                    ücretsiz{" "}
+                    <code className="text-steam">VITE_GOOGLE_CLIENT_ID</code>{" "}
+                    eklemen yeterli.
                   </div>
                 )}
               </>
             ) : (
               <>
                 <p className="mb-4 text-sm leading-relaxed text-mist-300">
-                  <strong className="text-white">{emailInput}</strong> adresine 6 haneli doğrulama kodu gönderildi.
-                  Mail kutundaki kodu gir.
+                  <strong className="text-white">{emailInput}</strong> adresine 6
+                  haneli doğrulama kodu gönderildi. Mail kutundaki kodu gir.
                 </p>
 
                 <form onSubmit={handleVerifyCodeAndAuth} className="space-y-4">
@@ -1473,7 +1912,10 @@ export default function App() {
                   </div>
 
                   {authError && (
-                    <p role="alert" className="rounded-lg border border-rose-400/30 bg-rose-400/10 px-3 py-2 text-sm text-rose-200">
+                    <p
+                      role="alert"
+                      className="rounded-lg border border-rose-400/30 bg-rose-400/10 px-3 py-2 text-sm text-rose-200"
+                    >
                       {authError}
                     </p>
                   )}
@@ -1490,7 +1932,11 @@ export default function App() {
                       Geri dön
                     </button>
 
-                    <button type="submit" disabled={isAuthLoading} className={primaryBtn}>
+                    <button
+                      type="submit"
+                      disabled={isAuthLoading}
+                      className={primaryBtn}
+                    >
                       {isAuthLoading ? (
                         <>
                           <Loader2 className="h-4 w-4 animate-spin" />

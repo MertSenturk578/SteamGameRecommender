@@ -1,5 +1,16 @@
 export default async function handler(req, res) {
-  const { input, includeAchievements = "true" } = req.query;
+  const { input, includeAchievements = "true", coverFor } = req.query;
+
+  // Aşama 2 desteği: Belirli bir AppID için mağaza kapak görselini bul
+  if (coverFor) {
+    const appId = String(coverFor).trim();
+    if (!/^\d+$/.test(appId)) {
+      return res.status(400).json({ error: "Geçersiz AppID." });
+    }
+    const storeCoverUrl = await resolveStoreCoverUrl(appId);
+    return res.status(200).json({ appId, coverUrl: storeCoverUrl || null });
+  }
+
   const apiKey = process.env.STEAM_API_KEY;
 
   if (!apiKey) {
@@ -27,7 +38,12 @@ export default async function handler(req, res) {
       `?key=${encodeURIComponent(apiKey)}&steamid=${encodeURIComponent(steamId)}` +
       `&include_appinfo=1&include_played_free_games=1`;
 
-    const ownedRes = await fetch(ownedUrl);
+    const [ownedRes, playerSummary, badgesSummary] = await Promise.all([
+      fetch(ownedUrl),
+      fetchPlayerSummary(steamId, apiKey),
+      fetchBadgesSummary(steamId, apiKey)
+    ]);
+
     if (!ownedRes.ok) {
       return res.status(502).json({ error: "Steam kütüphane servisine ulaşılamadı." });
     }
@@ -38,7 +54,11 @@ export default async function handler(req, res) {
     if (!Array.isArray(rawGames) || rawGames.length === 0) {
       return res.status(403).json({
         error:
-          "Oyun listesi boş döndü. Steam Gizlilik Ayarları > Oyun Detayları seçeneğinin 'Herkese Açık' olduğundan emin olun."
+          "Oyun listesi boş döndü. Steam Gizlilik Ayarları > Oyun Detayları seçeneğinin 'Herkese Açık' olduğundan emin olun.",
+        player: playerSummary,
+        badgeCount: badgesSummary.badgeCount,
+        badges: badgesSummary.badges,
+        badgesPrivate: badgesSummary.badgesPrivate
       });
     }
 
@@ -85,6 +105,10 @@ export default async function handler(req, res) {
 
     return res.status(200).json({
       steamId,
+      player: playerSummary,
+      badgeCount: badgesSummary.badgeCount,
+      badges: badgesSummary.badges,
+      badgesPrivate: badgesSummary.badgesPrivate,
       totalCount: games.length,
       games
     });
@@ -92,6 +116,45 @@ export default async function handler(req, res) {
     console.error("Steam API hatası:", err);
     return res.status(500).json({ error: "Steam verileri alınırken beklenmeyen bir hata oluştu." });
   }
+}
+
+async function resolveStoreCoverUrl(appId) {
+  // 1. Store appdetails API üzerinden gerçek header_image / capsule_image al
+  try {
+    const detailsRes = await fetch(
+      `https://store.steampowered.com/api/appdetails?appids=${encodeURIComponent(appId)}&filters=basic`
+    );
+    if (detailsRes.ok) {
+      const detailsJson = await detailsRes.json();
+      const appData = detailsJson?.[appId]?.data;
+      if (appData?.header_image) return appData.header_image;
+      if (appData?.capsule_imagev5) return appData.capsule_imagev5;
+      if (appData?.capsule_image) return appData.capsule_image;
+    }
+  } catch {
+    // Mağaza HTML yedek adımına geç
+  }
+
+  // 2. Mağaza sayfasının og:image etiketinden kapağı yakala
+  try {
+    const pageRes = await fetch(`https://store.steampowered.com/app/${encodeURIComponent(appId)}/`, {
+      headers: {
+        "User-Agent": "Mozilla/5.0",
+        "Accept-Language": "tr-TR,tr;q=0.9,en;q=0.8"
+      }
+    });
+    if (pageRes.ok) {
+      const html = await pageRes.text();
+      const ogMatch =
+        html.match(/<meta\s+property=["']og:image["']\s+content=["']([^"']+)["']/i) ||
+        html.match(/<meta\s+content=["']([^"']+)["']\s+property=["']og:image["']/i);
+      if (ogMatch?.[1]) return ogMatch[1];
+    }
+  } catch {
+    return null;
+  }
+
+  return null;
 }
 
 async function resolveSteamId(input, apiKey) {
@@ -118,6 +181,64 @@ async function resolveSteamId(input, apiKey) {
   if (!res.ok) return null;
   const data = await res.json();
   return data?.response?.success === 1 ? data.response.steamid : null;
+}
+
+async function fetchPlayerSummary(steamId, apiKey) {
+  try {
+    const url =
+      `https://api.steampowered.com/ISteamUser/GetPlayerSummaries/v2/` +
+      `?key=${encodeURIComponent(apiKey)}&steamids=${encodeURIComponent(steamId)}`;
+
+    const res = await fetch(url);
+    if (!res.ok) return null;
+
+    const data = await res.json();
+    const player = data?.response?.players?.[0];
+    if (!player) return null;
+
+    return {
+      steamid: player.steamid || steamId,
+      personaname: player.personaname || "",
+      avatarfull: player.avatarfull || "",
+      avatarmedium: player.avatarmedium || "",
+      profileurl: player.profileurl || `https://steamcommunity.com/profiles/${steamId}`
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function fetchBadgesSummary(steamId, apiKey) {
+  try {
+    const url =
+      `https://api.steampowered.com/IPlayerService/GetBadges/v1/` +
+      `?key=${encodeURIComponent(apiKey)}&steamid=${encodeURIComponent(steamId)}`;
+
+    const res = await fetch(url);
+    if (!res.ok) {
+      return { badgeCount: null, badges: null, badgesPrivate: true };
+    }
+
+    const data = await res.json();
+    const response = data?.response;
+    const badgeList = Array.isArray(response?.badges) ? response.badges : null;
+
+    if (!response || !badgeList) {
+      return { badgeCount: null, badges: null, badgesPrivate: true };
+    }
+
+    return {
+      badgeCount: badgeList.length,
+      badges: {
+        badge_count: badgeList.length,
+        player_xp: response.player_xp ?? null,
+        player_level: response.player_level ?? null
+      },
+      badgesPrivate: false
+    };
+  } catch {
+    return { badgeCount: null, badges: null, badgesPrivate: true };
+  }
 }
 
 async function fetchAchievementStats(steamId, appId, apiKey) {
