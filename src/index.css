@@ -1,6 +1,46 @@
+@import url("https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=Manrope:wght@400;500;600;700&display=swap");
 @import "tailwindcss";
+
+@theme {
+  --font-sans: "Manrope", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Bricolage Grotesque", "Manrope", ui-sans-serif, sans-serif;
+
+  --color-ink-950: #0a0f16;
+  --color-ink-900: #101722;
+  --color-ink-800: #172030;
+  --color-ink-700: #222d41;
+  --color-ink-600: #2f3d56;
+  --color-ink-500: #42536f;
+
+  --color-mist-100: #e9eef5;
+  --color-mist-300: #a9b5c7;
+  --color-mist-500: #74839a;
+
+  --color-steam: #5db7f4;
+  --color-gold: #f0b84a;
+}
 
 html {
   scrollbar-gutter: stable;
   overflow-y: scroll;
+  color-scheme: dark;
+}
+
+body {
+  background: var(--color-ink-950);
+  color: var(--color-mist-100);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-steam);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
 }

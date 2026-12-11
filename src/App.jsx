@@ -112,11 +112,19 @@ const POPULAR_SHOWCASE_GAMES = [
 const STATUS_OPTIONS = ["Oynanıyor", "Tamamlandı", "Sırada", "Oynanmadı", "Bırakıldı"];
 
 const STATUS_STYLES = {
-  "Oynanıyor": "bg-emerald-500/15 text-emerald-300 border-emerald-500/30",
-  "Tamamlandı": "bg-sky-500/15 text-sky-300 border-sky-500/30",
-  "Sırada": "bg-amber-500/15 text-amber-300 border-amber-500/30",
-  "Oynanmadı": "bg-violet-500/15 text-violet-300 border-violet-500/30",
-  "Bırakıldı": "bg-rose-500/15 text-rose-300 border-rose-500/30",
+  "Oynanıyor": "text-emerald-300",
+  "Tamamlandı": "text-sky-300",
+  "Sırada": "text-amber-300",
+  "Oynanmadı": "text-violet-300",
+  "Bırakıldı": "text-rose-300",
+};
+
+const STATUS_DOT = {
+  "Oynanıyor": "bg-emerald-400",
+  "Tamamlandı": "bg-sky-400",
+  "Sırada": "bg-amber-400",
+  "Oynanmadı": "bg-violet-400",
+  "Bırakıldı": "bg-rose-400",
 };
 
 const QUICK_TAGS = ["Kafa Dinlemelik", "Hikayeli", "Uzun Soluklu", "Tek Oturuşluk"];
@@ -736,54 +744,70 @@ export default function App() {
     setSteamMessage({ type: "", text: "" });
   };
 
+  const inputBase =
+    "rounded-lg border border-ink-600 bg-ink-900 px-3 py-2 text-sm text-mist-100 placeholder:text-mist-500 outline-none transition focus:border-steam focus:ring-2 focus:ring-steam/25";
+  const ghostBtn =
+    "inline-flex items-center gap-1.5 rounded-lg border border-ink-600 bg-ink-800 px-3 py-1.5 text-xs font-medium text-mist-300 transition hover:border-ink-500 hover:text-white cursor-pointer";
+  const primaryBtn =
+    "inline-flex items-center justify-center gap-2 rounded-lg bg-steam px-4 py-2 text-sm font-semibold text-ink-950 transition hover:bg-white disabled:opacity-60 cursor-pointer";
+
+  const TABS = [
+    { id: "library", label: account ? "Kütüphane" : "Popüler Oyunlar", count: totalGames, icon: Library },
+    { id: "advisor", label: "Ne Oynasam?", icon: HelpCircle },
+    { id: "wishlist", label: "İstek Listem", count: wantToPlayGames.length, icon: Bookmark }
+  ];
+
   const renderGameCard = (game) => {
     const gameAchPercent =
       game.totalAchievements > 0
         ? Math.min(100, Math.round((game.unlockedAchievements / game.totalAchievements) * 100))
         : 0;
+    const statusKey = STATUS_STYLES[game.status] ? game.status : "Oynanmadı";
 
     return (
       <article
         key={game.id}
-        className="flex flex-col overflow-hidden rounded-2xl border border-slate-800 bg-slate-900/80 shadow-lg transition hover:border-slate-700"
+        className="flex flex-col overflow-hidden rounded-lg border border-ink-700 bg-ink-900 transition-colors hover:border-ink-500"
       >
-        <div className="relative h-40 w-full overflow-hidden bg-slate-800">
+        <div className="relative aspect-[460/215] w-full overflow-hidden bg-ink-800">
           <img
             src={game.coverUrl}
             alt={game.title}
+            loading="lazy"
             className="h-full w-full object-cover"
             onError={(e) => {
               e.currentTarget.style.display = "none";
             }}
           />
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-ink-950/85 to-transparent" />
 
           <span
-            className={`absolute top-3 right-3 rounded-full border px-3 py-1 text-xs font-semibold backdrop-blur-md ${
-              STATUS_STYLES[game.status] || STATUS_STYLES["Oynanmadı"]
-            }`}
+            className={`absolute bottom-2.5 left-3 inline-flex items-center gap-1.5 rounded-full bg-ink-950/85 px-2.5 py-1 text-xs font-semibold ${STATUS_STYLES[statusKey]}`}
           >
+            <span className={`h-1.5 w-1.5 rounded-full ${STATUS_DOT[statusKey]}`} />
             {game.status}
           </span>
 
           <button
             onClick={() => handleToggleWantToPlay(game.id)}
             title="Oynamak İstediklerime Ekle / Çıkar"
-            className={`absolute top-3 left-3 inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold backdrop-blur-md transition cursor-pointer ${
+            aria-pressed={game.wantToPlay}
+            className={`absolute top-2.5 right-2.5 inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold backdrop-blur transition cursor-pointer ${
               game.wantToPlay
-                ? "border-amber-400/60 bg-amber-500/25 text-amber-200"
-                : "border-slate-700/80 bg-slate-950/75 text-slate-300 hover:border-amber-400/40"
+                ? "bg-gold text-ink-950"
+                : "bg-ink-950/75 text-mist-100 hover:bg-ink-950"
             }`}
           >
-            <Bookmark className="h-3 w-3" />
-            {game.wantToPlay ? "İstek Listesinde" : "İstiyorum"}
+            <Bookmark className={`h-3.5 w-3.5 ${game.wantToPlay ? "fill-ink-950" : ""}`} />
+            {game.wantToPlay ? "Listede" : "İstiyorum"}
           </button>
         </div>
 
-        <div className="flex flex-1 flex-col justify-between p-5">
+        <div className="flex flex-1 flex-col gap-4 p-4">
           <div>
-            <h2 className="text-xl font-bold text-white">{game.title}</h2>
+            <h2 className="font-display text-lg leading-snug font-bold text-white">{game.title}</h2>
 
-            <div className="mt-3 flex flex-wrap items-center gap-1.5">
+            <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
               {(game.tags || []).map((tag, idx) => (
                 <button
                   key={idx}
@@ -791,26 +815,25 @@ export default function App() {
                     setTagFilter(tag);
                     setActiveTab("library");
                   }}
-                  className="inline-flex items-center gap-1 rounded-md border border-slate-700/80 bg-slate-800/70 px-2 py-0.5 text-[11px] font-medium text-indigo-300 transition hover:border-indigo-500/50 cursor-pointer"
+                  className="rounded-md bg-ink-800 px-2 py-0.5 text-xs text-mist-300 transition hover:bg-ink-700 hover:text-white cursor-pointer"
                 >
-                  <Tag className="h-2.5 w-2.5" />
                   {tag}
                 </button>
               ))}
 
               {addingTagGameId === game.id ? (
-                <div className="flex flex-col gap-1">
+                <div className="flex flex-col gap-1.5">
                   <input
                     type="text"
                     autoFocus
-                    placeholder="Etiket + Enter"
+                    placeholder="Etiket yaz, Enter'a bas"
                     value={newTagText}
                     onChange={(e) => setNewTagText(e.target.value)}
                     onKeyDown={(e) => {
                       if (e.key === "Enter") handleAddTagToGame(game.id);
                       if (e.key === "Escape") setAddingTagGameId(null);
                     }}
-                    className="w-28 rounded-md border border-indigo-500 bg-slate-950 px-2 py-0.5 text-[11px] text-white outline-none"
+                    className="w-40 rounded-md border border-steam bg-ink-950 px-2 py-1 text-xs text-white outline-none"
                   />
                   <div className="flex flex-wrap gap-1">
                     {QUICK_TAGS.map((qt) => (
@@ -821,9 +844,9 @@ export default function App() {
                           e.preventDefault();
                           handleAddTagToGame(game.id, qt);
                         }}
-                        className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-300 hover:bg-indigo-600 hover:text-white cursor-pointer"
+                        className="rounded bg-ink-800 px-1.5 py-0.5 text-[11px] text-mist-300 hover:bg-steam hover:text-ink-950 cursor-pointer"
                       >
-                        +{qt}
+                        + {qt}
                       </button>
                     ))}
                   </div>
@@ -834,88 +857,121 @@ export default function App() {
                     setAddingTagGameId(game.id);
                     setNewTagText("");
                   }}
-                  className="inline-flex items-center gap-0.5 rounded-md border border-dashed border-slate-700 px-2 py-0.5 text-[11px] text-slate-400 transition hover:border-indigo-400 hover:text-indigo-300 cursor-pointer"
+                  className="inline-flex items-center gap-1 rounded-md border border-dashed border-ink-600 px-2 py-0.5 text-xs text-mist-500 transition hover:border-steam hover:text-steam cursor-pointer"
                 >
-                  <Plus className="h-2.5 w-2.5" />
-                  Etiket
+                  <Plus className="h-3 w-3" />
+                  Etiket ekle
                 </button>
               )}
             </div>
-
-            <div className="mt-4 rounded-xl border border-slate-800 bg-slate-950/60 p-3">
-              <div className="flex items-center justify-between text-xs">
-                <span className="text-slate-400">Başarımlar</span>
-                <span className="font-semibold text-amber-300">
-                  {game.totalAchievements > 0
-                    ? `${game.unlockedAchievements}/${game.totalAchievements} (%${gameAchPercent})`
-                    : "Oynanmadı / Başarım Yok"}
-                </span>
-              </div>
-              <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-800">
-                <div
-                  className="h-full rounded-full bg-amber-400 transition-all duration-300"
-                  style={{ width: `${gameAchPercent}%` }}
-                />
-              </div>
-            </div>
           </div>
 
-          <div className="mt-4 flex items-center justify-between gap-2 border-t border-slate-800 pt-4 text-xs">
-            <span className="text-slate-400">
-              Süre: <strong className="text-slate-200">{game.hoursPlayed} sa</strong>
-            </span>
+          <div className="mt-auto">
+            <div className="flex items-center justify-between text-xs">
+              <span className="inline-flex items-center gap-1.5 text-mist-500">
+                <Trophy className="h-3.5 w-3.5 text-gold" />
+                Başarımlar
+              </span>
+              <span className="font-semibold text-mist-100">
+                {game.totalAchievements > 0
+                  ? `${game.unlockedAchievements}/${game.totalAchievements} · %${gameAchPercent}`
+                  : "Başarım yok"}
+              </span>
+            </div>
+            <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-ink-700">
+              <div
+                className="h-full rounded-full bg-gold transition-all duration-300"
+                style={{ width: `${gameAchPercent}%` }}
+              />
+            </div>
 
-            <select
-              value={game.status}
-              onChange={(e) => handleStatusChange(game.id, e.target.value)}
-              className="rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-xs font-medium text-slate-100 outline-none focus:border-indigo-500 cursor-pointer"
-            >
-              {STATUS_OPTIONS.map((st) => (
-                <option key={st} value={st}>
-                  {st}
-                </option>
-              ))}
-            </select>
+            <div className="mt-4 flex items-center justify-between gap-2 border-t border-ink-700 pt-3">
+              <span className="inline-flex items-center gap-1.5 text-xs text-mist-500">
+                <Clock className="h-3.5 w-3.5" />
+                <strong className="font-semibold text-mist-100">{game.hoursPlayed} sa</strong>
+              </span>
+
+              <select
+                value={game.status}
+                onChange={(e) => handleStatusChange(game.id, e.target.value)}
+                aria-label="Oyun durumu"
+                className="rounded-lg border border-ink-600 bg-ink-800 px-2.5 py-1.5 text-xs font-medium text-mist-100 outline-none focus:border-steam cursor-pointer"
+              >
+                {STATUS_OPTIONS.map((st) => (
+                  <option key={st} value={st}>
+                    {st}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
         </div>
       </article>
     );
   };
 
+  const stats = [
+    {
+      label: "Toplam oyun",
+      value: totalGames,
+      sub: `${completedGames} tamamlandı, ${unplayedGames} oynanmadı`,
+      icon: Gamepad2,
+      tone: "text-steam"
+    },
+    {
+      label: "Bitirme oranı",
+      value: `%${completionRate}`,
+      sub: `${completedGames} / ${totalGames} oyun`,
+      icon: CheckCircle2,
+      tone: "text-sky-300",
+      bar: completionRate
+    },
+    {
+      label: "Toplam süre",
+      value: `${totalHours} sa`,
+      sub: "Tüm oyunların toplamı",
+      icon: Clock,
+      tone: "text-emerald-300"
+    },
+    {
+      label: "Başarım",
+      value: `%${achievementRate}`,
+      sub: `${totalUnlockedAch} / ${totalAch} açık`,
+      icon: Trophy,
+      tone: "text-gold"
+    }
+  ];
+
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100">
-      {/* Üst Klasik Web Barı */}
-      <nav className="border-b border-slate-800 bg-slate-900/90">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3.5">
+    <div className="min-h-screen bg-ink-950 text-mist-100">
+      {/* Üst bar: logo, hesap, sekmeler */}
+      <header className="sticky top-0 z-40 border-b border-ink-700 bg-ink-950/90 backdrop-blur">
+        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-4">
           <div className="flex items-center gap-2.5">
-            <Gamepad2 className="h-5 w-5 text-indigo-400" />
-            <span className="text-sm font-bold tracking-wide text-white">
-              SteamGameRecommender
-            </span>
+            <div className="grid h-8 w-8 place-items-center rounded-md bg-steam text-ink-950">
+              <Gamepad2 className="h-4.5 w-4.5" />
+            </div>
+            <span className="font-display text-base font-bold text-white">SteamGameRecommender</span>
           </div>
 
           <div className="flex items-center gap-2">
             {account ? (
-              <button
-                onClick={handleLogout}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-950 px-3.5 py-1.5 text-xs font-semibold text-slate-200 transition hover:border-rose-500/50 hover:text-rose-300 cursor-pointer"
-              >
-                <LogOut className="h-3.5 w-3.5" />
-                Çıkış Yap
-              </button>
+              <>
+                <span className="hidden text-sm text-mist-300 sm:inline">
+                  Merhaba, <strong className="font-semibold text-white">{account.profileName}</strong>
+                </span>
+                <button onClick={handleLogout} className={`${ghostBtn} hover:!border-rose-400/50 hover:!text-rose-300`}>
+                  <LogOut className="h-3.5 w-3.5" />
+                  Çıkış Yap
+                </button>
+              </>
             ) : (
               <>
-                <button
-                  onClick={() => openAuthModal("login")}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-950 px-3.5 py-1.5 text-xs font-semibold text-slate-200 transition hover:border-indigo-500/50 hover:text-white cursor-pointer"
-                >
+                <button onClick={() => openAuthModal("login")} className={ghostBtn}>
                   <LogIn className="h-3.5 w-3.5" />
                   Giriş Yap
                 </button>
-                <button
-                  onClick={() => openAuthModal("signup")}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-indigo-500 cursor-pointer"
-                >
+                <button onClick={() => openAuthModal("signup")} className={`${primaryBtn} !py-1.5 !text-xs`}>
                   <UserPlus className="h-3.5 w-3.5" />
                   Kayıt Ol
                 </button>
@@ -923,151 +979,60 @@ export default function App() {
             )}
           </div>
         </div>
-      </nav>
 
-      <div className="mx-auto max-w-6xl px-4 py-7">
-        {/* Profil Bandı */}
-        <div className="rounded-t-2xl border border-b-0 border-slate-800 bg-slate-900/70 px-5 py-4">
-          <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-            <div className="flex items-center gap-3.5">
-              <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-indigo-500/30 bg-indigo-500/15 text-indigo-300">
-                <User className="h-5 w-5" />
-              </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="text-lg font-bold text-white">
-                    {account ? account.profileName : "Misafir Ziyaretçi"}
-                  </span>
-                  {account && (
-                    <span className="rounded-md border border-slate-700 bg-slate-950 px-2 py-0.5 text-[11px] text-slate-400">
-                      {account.email}
-                    </span>
-                  )}
-                </div>
-                <p className="text-xs text-slate-400">
-                  {account
-                    ? "Kütüphaneniz, durumlarınız, etiketleriniz ve istek listeniz hesabınıza özel saklanır; çıkış yaptığınızda gizlenir."
-                    : "Şu an popüler oyunlar vitrinini görüntülüyorsunuz. Kendi kütüphanenizi kaydedip saklamak için giriş yapın."}
-                </p>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
+        <nav className="mx-auto flex max-w-6xl gap-1 overflow-x-auto px-4" aria-label="Ana sekmeler">
+          {TABS.map(({ id, label, count, icon: Icon }) => {
+            const active = activeTab === id;
+            return (
               <button
-                onClick={handleCopySummary}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:border-slate-600 cursor-pointer"
+                key={id}
+                onClick={() => setActiveTab(id)}
+                aria-current={active ? "page" : undefined}
+                className={`inline-flex shrink-0 items-center gap-2 border-b-2 px-3 py-3 text-sm font-semibold transition cursor-pointer ${
+                  active
+                    ? "border-steam text-white"
+                    : "border-transparent text-mist-500 hover:text-mist-100"
+                }`}
               >
-                {copiedSummary ? (
-                  <>
-                    <Check className="h-3.5 w-3.5 text-emerald-400" />
-                    Kopyalandı
-                  </>
-                ) : (
-                  <>
-                    <Copy className="h-3.5 w-3.5 text-amber-400" />
-                    Özeti Kopyala
-                  </>
+                <Icon className="h-4 w-4" />
+                {label}
+                {count !== undefined && (
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-xs ${
+                      active ? "bg-steam/20 text-steam" : "bg-ink-800 text-mist-500"
+                    }`}
+                  >
+                    {count}
+                  </span>
                 )}
               </button>
+            );
+          })}
+        </nav>
+      </header>
 
-              <button
-                onClick={handleExportJson}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:border-slate-600 cursor-pointer"
-              >
-                <Download className="h-3.5 w-3.5 text-indigo-400" />
-                JSON İndir
-              </button>
-
-              <button
-                onClick={() => fileInputRef.current?.click()}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:border-slate-600 cursor-pointer"
-              >
-                <Upload className="h-3.5 w-3.5 text-emerald-400" />
-                JSON Yükle
-              </button>
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="application/json,.json"
-                onChange={handleImportJsonFile}
-                className="hidden"
-              />
-
-              <button
-                onClick={handleResetData}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs font-medium text-slate-300 transition hover:border-slate-600 hover:text-white cursor-pointer"
-              >
-                <RotateCcw className="h-3.5 w-3.5" />
-                Sıfırla
-              </button>
-            </div>
-          </div>
-        </div>
-
-        {/* Yatay Klasik Sekme Şeridi + Sağda Kullanıcı Adı */}
-        <div className="mb-7 flex flex-wrap items-center justify-between gap-3 rounded-b-2xl border border-slate-800 bg-slate-900 px-5">
-          <div className="flex flex-wrap items-center gap-6">
-            <button
-              onClick={() => setActiveTab("library")}
-              className={`inline-flex items-center gap-2 border-b-2 py-3.5 text-xs font-semibold transition cursor-pointer ${
-                activeTab === "library"
-                  ? "border-indigo-400 text-white"
-                  : "border-transparent text-slate-400 hover:text-slate-200"
-              }`}
-            >
-              <Library className="h-3.5 w-3.5" />
-              {account ? `KÜTÜPHANE (${totalGames})` : `POPÜLER OYUNLAR (${totalGames})`}
-            </button>
-
-            <button
-              onClick={() => setActiveTab("advisor")}
-              className={`inline-flex items-center gap-2 border-b-2 py-3.5 text-xs font-semibold transition cursor-pointer ${
-                activeTab === "advisor"
-                  ? "border-amber-400 text-amber-300"
-                  : "border-transparent text-slate-400 hover:text-slate-200"
-              }`}
-            >
-              <HelpCircle className="h-3.5 w-3.5" />
-              NE OYNASAM?
-            </button>
-
-            <button
-              onClick={() => setActiveTab("wishlist")}
-              className={`inline-flex items-center gap-2 border-b-2 py-3.5 text-xs font-semibold transition cursor-pointer ${
-                activeTab === "wishlist"
-                  ? "border-emerald-400 text-emerald-300"
-                  : "border-transparent text-slate-400 hover:text-slate-200"
-              }`}
-            >
-              <Bookmark className="h-3.5 w-3.5" />
-              OYNAMAK İSTEDİKLERİM ({wantToPlayGames.length})
-            </button>
-          </div>
-
-          <div className="py-2 text-xs font-medium text-indigo-300">
-            Kullanıcı: <strong className="text-white">{account ? account.profileName : "Misafir"}</strong>
-          </div>
-        </div>
-
-        {/* Açıklama & Otomatik Steam Çekme Kutusu */}
-        <section className="mb-8 rounded-2xl border border-slate-800 bg-slate-900/70 p-5">
-          <p className="mb-4 text-sm leading-relaxed text-slate-300">
-            Steam üzerinde oynadığınız veya satın almış olduğunuz bütün oyunları başarım yüzdeleri ve puanlarıyla birlikte görün ve kendiniz için oynanıyor, tamamlandı, sırada, oynanmadı ve bırakıldı şeklinde düzenleyin ve oyunları kendi isteklerinize göre etiketleyip daha rahat bir şekilde karar verin şimdiden iyi oyunlar!
+      <main className="mx-auto max-w-6xl px-4 pb-16">
+        {/* Karşılama + Steam içe aktarma */}
+        <section className="py-10">
+          <h1 className="font-display max-w-2xl text-3xl leading-tight font-bold text-white sm:text-4xl">
+            Steam kütüphaneni düzene sok, sıradaki oyununu kolayca seç.
+          </h1>
+          <p className="mt-3 max-w-2xl text-sm leading-relaxed text-mist-300 sm:text-base">
+            Oynadığın ve satın aldığın tüm oyunları başarım yüzdeleriyle birlikte gör. Her oyunu
+            oynanıyor, tamamlandı, sırada, oynanmadı veya bırakıldı olarak işaretle, kendi
+            etiketlerini ekle ve ne oynayacağına rahatça karar ver.
           </p>
 
-          <form onSubmit={handleAutoFetchSteam} className="flex flex-col gap-3 sm:flex-row">
+          <form onSubmit={handleAutoFetchSteam} className="mt-6 flex max-w-2xl flex-col gap-2.5 sm:flex-row">
             <input
               type="text"
-              placeholder="Steam profil linki, kullanıcı adı veya 17 haneli Steam ID girin..."
+              placeholder="Steam profil linki, kullanıcı adı veya 17 haneli Steam ID"
               value={steamInput}
               onChange={(e) => setSteamInput(e.target.value)}
-              className="flex-1 rounded-xl border border-slate-700 bg-slate-950 px-4 py-2.5 text-sm text-white placeholder-slate-500 outline-none focus:border-indigo-500"
+              aria-label="Steam profili"
+              className={`${inputBase} flex-1 !py-2.5`}
             />
-            <button
-              type="submit"
-              disabled={isFetchingSteam}
-              className="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-500 disabled:opacity-60 cursor-pointer"
-            >
+            <button type="submit" disabled={isFetchingSteam} className={`${primaryBtn} !py-2.5`}>
               {isFetchingSteam ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin" />
@@ -1084,8 +1049,11 @@ export default function App() {
 
           {steamMessage.text && (
             <p
-              className={`mt-2.5 text-xs ${
-                steamMessage.type === "success" ? "text-emerald-300" : "text-rose-300"
+              role="status"
+              className={`mt-3 max-w-2xl rounded-lg border px-3 py-2 text-sm ${
+                steamMessage.type === "success"
+                  ? "border-emerald-400/30 bg-emerald-400/10 text-emerald-200"
+                  : "border-rose-400/30 bg-rose-400/10 text-rose-200"
               }`}
             >
               {steamMessage.text}
@@ -1093,87 +1061,116 @@ export default function App() {
           )}
         </section>
 
-        {/* 1. SEKME: KÜTÜPHANE / POPÜLER OYUNLAR */}
+        {/* Profil ve araçlar */}
+        <section className="mb-8 flex flex-col gap-3 border-y border-ink-700 py-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-3">
+            <div className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-ink-700 font-display text-base font-bold text-steam">
+              {account ? account.profileName.charAt(0).toUpperCase() : <User className="h-4 w-4" />}
+            </div>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-x-2 text-sm">
+                <span className="font-semibold text-white">
+                  {account ? account.profileName : "Misafir ziyaretçi"}
+                </span>
+                {account && <span className="truncate text-mist-500">{account.email}</span>}
+              </div>
+              <p className="text-xs text-mist-500">
+                {account
+                  ? "Kütüphanen, durumların, etiketlerin ve istek listen hesabına özel saklanır."
+                  : "Şu an popüler oyunları görüyorsun. Kendi kütüphaneni saklamak için giriş yap."}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button onClick={handleCopySummary} className={ghostBtn}>
+              {copiedSummary ? (
+                <>
+                  <Check className="h-3.5 w-3.5 text-emerald-400" />
+                  Kopyalandı
+                </>
+              ) : (
+                <>
+                  <Copy className="h-3.5 w-3.5" />
+                  Özeti Kopyala
+                </>
+              )}
+            </button>
+            <button onClick={handleExportJson} className={ghostBtn}>
+              <Download className="h-3.5 w-3.5" />
+              JSON İndir
+            </button>
+            <button onClick={() => fileInputRef.current?.click()} className={ghostBtn}>
+              <Upload className="h-3.5 w-3.5" />
+              JSON Yükle
+            </button>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="application/json,.json"
+              onChange={handleImportJsonFile}
+              className="hidden"
+            />
+            <button onClick={handleResetData} className={ghostBtn}>
+              <RotateCcw className="h-3.5 w-3.5" />
+              Sıfırla
+            </button>
+          </div>
+        </section>
+
+        {/* SEKME 1: KÜTÜPHANE / POPÜLER OYUNLAR */}
         {activeTab === "library" && (
           <>
-            <section className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              <div className="rounded-2xl border border-slate-800 bg-slate-900/80 p-5">
-                <div className="flex items-center justify-between text-slate-400">
-                  <span className="text-sm font-medium">Toplam Oyun</span>
-                  <Gamepad2 className="h-5 w-5 text-indigo-400" />
+            <section className="mb-8 grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-ink-700 bg-ink-700 lg:grid-cols-4">
+              {stats.map(({ label, value, sub, icon: Icon, tone, bar }) => (
+                <div key={label} className="bg-ink-900 p-4 sm:p-5">
+                  <div className="flex items-center justify-between text-sm text-mist-500">
+                    {label}
+                    <Icon className={`h-4 w-4 ${tone}`} />
+                  </div>
+                  <p className="mt-2 font-display text-2xl font-bold text-white sm:text-3xl">{value}</p>
+                  {bar !== undefined && (
+                    <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-ink-700">
+                      <div
+                        className="h-full rounded-full bg-sky-400 transition-all duration-300"
+                        style={{ width: `${bar}%` }}
+                      />
+                    </div>
+                  )}
+                  <p className="mt-1.5 text-xs text-mist-500">{sub}</p>
                 </div>
-                <p className="mt-3 text-3xl font-bold text-white">{totalGames}</p>
-                <p className="mt-1 text-xs text-slate-400">
-                  {completedGames} tamamlandı • {unplayedGames} oynanmadı
-                </p>
-              </div>
-
-              <div className="rounded-2xl border border-slate-800 bg-slate-900/80 p-5">
-                <div className="flex items-center justify-between text-slate-400">
-                  <span className="text-sm font-medium">Bitirme Oranı</span>
-                  <CheckCircle2 className="h-5 w-5 text-sky-400" />
-                </div>
-                <p className="mt-3 text-3xl font-bold text-white">%{completionRate}</p>
-                <div className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-slate-800">
-                  <div
-                    className="h-full rounded-full bg-sky-500 transition-all duration-300"
-                    style={{ width: `${completionRate}%` }}
-                  />
-                </div>
-              </div>
-
-              <div className="rounded-2xl border border-slate-800 bg-slate-900/80 p-5">
-                <div className="flex items-center justify-between text-slate-400">
-                  <span className="text-sm font-medium">Toplam Oynama Saati</span>
-                  <Clock className="h-5 w-5 text-emerald-400" />
-                </div>
-                <p className="mt-3 text-3xl font-bold text-white">{totalHours} sa</p>
-                <p className="mt-1 text-xs text-slate-400">Kayıtlı tüm oyunların toplamı</p>
-              </div>
-
-              <div className="rounded-2xl border border-slate-800 bg-slate-900/80 p-5">
-                <div className="flex items-center justify-between text-slate-400">
-                  <span className="text-sm font-medium">Başarım Yüzdesi</span>
-                  <Trophy className="h-5 w-5 text-amber-400" />
-                </div>
-                <p className="mt-3 text-3xl font-bold text-white">%{achievementRate}</p>
-                <p className="mt-1 text-xs text-slate-400">
-                  {totalUnlockedAch} / {totalAch} başarım açık
-                </p>
-              </div>
+              ))}
             </section>
 
-            <section className="mb-6 flex flex-col gap-3 rounded-2xl border border-slate-800 bg-slate-900/60 p-4 lg:flex-row lg:items-center lg:justify-between">
+            <section className="mb-6 flex flex-col gap-3 lg:flex-row lg:items-center">
               <div className="relative flex-1">
-                <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-mist-500" />
                 <input
                   type="text"
-                  placeholder="Oyun adı, tür veya etiket ara..."
+                  placeholder="Oyun adı, tür veya etiket ara"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full rounded-xl border border-slate-700 bg-slate-950 py-2 pr-4 pl-10 text-sm text-slate-100 placeholder-slate-500 outline-none focus:border-indigo-500"
+                  aria-label="Oyun ara"
+                  className={`${inputBase} w-full !pl-9`}
                 />
               </div>
 
-              <div className="flex flex-wrap items-center gap-2.5">
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   onClick={() => setOnlyUnplayedHours((prev) => !prev)}
-                  className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition cursor-pointer ${
+                  aria-pressed={onlyUnplayedHours}
+                  className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-sm font-medium transition cursor-pointer ${
                     onlyUnplayedHours
-                      ? "border-violet-400 bg-violet-500/20 text-violet-200"
-                      : "border-slate-700 bg-slate-950 text-slate-300 hover:border-slate-600"
+                      ? "border-steam bg-steam/15 text-steam"
+                      : "border-ink-600 bg-ink-900 text-mist-300 hover:border-ink-500"
                   }`}
                 >
-                  <Flame className="h-3.5 w-3.5" />
-                  0 Saat Oynananlar
+                  <Flame className="h-4 w-4" />
+                  0 saat oynananlar
                 </button>
 
-                <select
-                  value={statusFilter}
-                  onChange={(e) => setStatusFilter(e.target.value)}
-                  className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-200 outline-none focus:border-indigo-500 cursor-pointer"
-                >
-                  <option value="Tümü">Tüm Durumlar</option>
+                <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} aria-label="Duruma göre filtrele" className={`${inputBase} cursor-pointer`}>
+                  <option value="Tümü">Tüm durumlar</option>
                   {STATUS_OPTIONS.map((st) => (
                     <option key={st} value={st}>
                       {st}
@@ -1181,12 +1178,8 @@ export default function App() {
                   ))}
                 </select>
 
-                <select
-                  value={tagFilter}
-                  onChange={(e) => setTagFilter(e.target.value)}
-                  className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-200 outline-none focus:border-indigo-500 cursor-pointer"
-                >
-                  <option value="Tümü">Tüm Etiketler</option>
+                <select value={tagFilter} onChange={(e) => setTagFilter(e.target.value)} aria-label="Etikete göre filtrele" className={`${inputBase} cursor-pointer`}>
+                  <option value="Tümü">Tüm etiketler</option>
                   {allTags.map((tag) => (
                     <option key={tag} value={tag}>
                       #{tag}
@@ -1194,94 +1187,91 @@ export default function App() {
                   ))}
                 </select>
 
-                <select
-                  value={sortBy}
-                  onChange={(e) => setSortBy(e.target.value)}
-                  className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-200 outline-none focus:border-indigo-500 cursor-pointer"
-                >
-                  <option value="default">Varsayılan Sıra</option>
-                  <option value="hoursDesc">En Çok Oynanan</option>
-                  <option value="hoursAsc">En Az Oynanan</option>
-                  <option value="achDesc">Başarım Yüzdesi</option>
-                  <option value="title">İsme Göre (A-Z)</option>
+                <select value={sortBy} onChange={(e) => setSortBy(e.target.value)} aria-label="Sıralama" className={`${inputBase} cursor-pointer`}>
+                  <option value="default">Varsayılan sıra</option>
+                  <option value="hoursDesc">En çok oynanan</option>
+                  <option value="hoursAsc">En az oynanan</option>
+                  <option value="achDesc">Başarım yüzdesi</option>
+                  <option value="title">İsme göre (A-Z)</option>
                 </select>
               </div>
             </section>
 
-            <section className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
-              {filteredGames.map((game) => renderGameCard(game))}
-            </section>
+            {filteredGames.length === 0 ? (
+              <div className="rounded-lg border border-dashed border-ink-600 p-10 text-center text-sm text-mist-500">
+                Bu filtrelerle eşleşen oyun yok. Aramayı veya filtreleri değiştirmeyi dene.
+              </div>
+            ) : (
+              <section className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+                {filteredGames.map((game) => renderGameCard(game))}
+              </section>
+            )}
           </>
         )}
 
-        {/* 2. SEKME: NE OYNASAM? */}
+        {/* SEKME 2: NE OYNASAM? */}
         {activeTab === "advisor" && (
           <section className="space-y-6">
-            <div className="rounded-2xl border border-amber-500/30 bg-slate-900/80 p-6">
+            <div className="rounded-lg border border-ink-700 bg-ink-900 p-5 sm:p-6">
               <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
                 <div>
-                  <h2 className="text-xl font-bold text-white">
-                    Oynama Süresi &amp; Tür Ağırlıklı Tavsiyeler
+                  <h2 className="font-display text-xl font-bold text-white">
+                    Oynama süresine göre öneriler
                   </h2>
                   {dominantCategory ? (
-                    <p className="mt-1.5 text-sm text-slate-300">
-                      <strong className="text-amber-300">{dominantCategory.name}</strong> alanında
-                      toplam <strong className="text-white">{dominantCategory.hours} saat</strong> oynadınız.
-                      Kütüphanenizde bu çizgide öne çıkan seçenekler aşağıda listelendi.
+                    <p className="mt-1.5 max-w-xl text-sm leading-relaxed text-mist-300">
+                      <strong className="text-gold">{dominantCategory.name}</strong> alanında toplam{" "}
+                      <strong className="text-white">{dominantCategory.hours} saat</strong> oynadın.
+                      Kütüphanende bu çizgiye uyan oyunlar aşağıda.
                     </p>
                   ) : (
-                    <p className="mt-1.5 text-sm text-slate-300">
-                      Kütüphanenizdeki oynama sürelerine göre öneri kartları oluşturuldu.
+                    <p className="mt-1.5 max-w-xl text-sm leading-relaxed text-mist-300">
+                      Öneriler kütüphanendeki oynama sürelerine göre hazırlandı.
                     </p>
                   )}
 
                   {topCategories.length > 0 && (
                     <div className="mt-3 flex flex-wrap gap-2">
                       {topCategories.slice(0, 4).map((cat) => (
-                        <span
-                          key={cat.name}
-                          className="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1 text-xs text-slate-300"
-                        >
-                          {cat.name}: <strong className="text-amber-300">{cat.hours} sa</strong>
+                        <span key={cat.name} className="rounded-md bg-ink-800 px-2.5 py-1 text-xs text-mist-300">
+                          {cat.name}: <strong className="text-gold">{cat.hours} sa</strong>
                         </span>
                       ))}
                     </div>
                   )}
                 </div>
 
-                <button
-                  onClick={handlePickWeightedGame}
-                  className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-amber-500 px-5 py-3 text-sm font-bold text-slate-950 transition hover:bg-amber-400 cursor-pointer"
-                >
+                <button onClick={handlePickWeightedGame} className={`${primaryBtn} shrink-0 !bg-gold !px-5 !py-3 hover:!bg-white`}>
                   <Shuffle className="h-4 w-4" />
-                  Bana Bir Oyun Seç
+                  Bana bir oyun seç
                 </button>
               </div>
 
               {highlightedPick && (
-                <div className="mt-5 flex items-center justify-between gap-4 rounded-xl border border-amber-400/50 bg-amber-500/15 p-4">
-                  <div className="flex items-center gap-4">
+                <div className="mt-5 flex items-center justify-between gap-4 rounded-lg border border-gold/40 bg-gold/10 p-3 sm:p-4">
+                  <div className="flex min-w-0 items-center gap-4">
                     <img
                       src={highlightedPick.game.coverUrl}
                       alt={highlightedPick.game.title}
-                      className="h-14 w-24 rounded-lg border border-amber-400/30 object-cover"
+                      className="h-14 w-28 shrink-0 rounded-md object-cover"
                       onError={(e) => {
                         e.currentTarget.style.display = "none";
                       }}
                     />
-                    <div>
-                      <div className="text-base font-bold text-white">
-                        Öne Çıkan Seçim: {highlightedPick.game.title}{" "}
-                        <span className="text-xs font-normal text-amber-200">
-                          ({highlightedPick.game.hoursPlayed} sa • {highlightedPick.game.status})
+                    <div className="min-w-0">
+                      <div className="font-display text-base font-bold text-white">
+                        {highlightedPick.game.title}{" "}
+                        <span className="font-sans text-xs font-normal text-gold">
+                          {highlightedPick.game.hoursPlayed} sa · {highlightedPick.game.status}
                         </span>
                       </div>
-                      <p className="mt-0.5 text-xs text-slate-200">{highlightedPick.reason}</p>
+                      <p className="mt-0.5 text-xs text-mist-300">{highlightedPick.reason}</p>
                     </div>
                   </div>
                   <button
                     onClick={() => setHighlightedPick(null)}
-                    className="rounded-lg p-1 text-slate-300 hover:text-white cursor-pointer"
+                    aria-label="Seçimi kapat"
+                    className="rounded-lg p-1.5 text-mist-300 hover:bg-ink-800 hover:text-white cursor-pointer"
                   >
                     <X className="h-4 w-4" />
                   </button>
@@ -1289,48 +1279,38 @@ export default function App() {
               )}
             </div>
 
-            <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
               {recommendedGames.map(({ game }) => renderGameCard(game))}
             </div>
           </section>
         )}
 
-        {/* 3. SEKME: OYNAMAK İSTEDİKLERİM */}
+        {/* SEKME 3: İSTEK LİSTEM */}
         {activeTab === "wishlist" && (
           <section className="space-y-6">
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800 bg-slate-900/70 p-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 className="text-xl font-bold text-white">
-                  Oynamak İstediklerim ({filteredWishlist.length})
+                <h2 className="font-display text-xl font-bold text-white">
+                  İstek listem ({filteredWishlist.length})
                 </h2>
-                <p className="text-xs text-slate-400">
-                  İstiyorum ile eklediğiniz oyunları etiketlerinize göre filtreleyip durumlarını yönetin.
+                <p className="text-sm text-mist-500">
+                  “İstiyorum” ile eklediğin oyunları etiketlerine göre filtrele ve durumlarını yönet.
                 </p>
               </div>
 
               {wishlistTags.length > 0 && (
                 <div className="flex flex-wrap gap-1.5">
-                  <button
-                    onClick={() => setWishlistTagFilter("Tümü")}
-                    className={`rounded-lg px-3 py-1.5 text-xs font-medium cursor-pointer ${
-                      wishlistTagFilter === "Tümü"
-                        ? "bg-emerald-500 font-semibold text-slate-950"
-                        : "bg-slate-800 text-slate-300 hover:bg-slate-700"
-                    }`}
-                  >
-                    Tümü
-                  </button>
-                  {wishlistTags.map((tag) => (
+                  {["Tümü", ...wishlistTags].map((tag) => (
                     <button
                       key={tag}
                       onClick={() => setWishlistTagFilter(tag)}
-                      className={`rounded-lg px-3 py-1.5 text-xs font-medium cursor-pointer ${
+                      className={`rounded-full px-3 py-1 text-xs font-medium transition cursor-pointer ${
                         wishlistTagFilter === tag
-                          ? "bg-emerald-500 font-semibold text-slate-950"
-                          : "bg-slate-800 text-emerald-300 hover:bg-slate-700"
+                          ? "bg-steam text-ink-950"
+                          : "bg-ink-800 text-mist-300 hover:bg-ink-700"
                       }`}
                     >
-                      #{tag}
+                      {tag === "Tümü" ? tag : `#${tag}`}
                     </button>
                   ))}
                 </div>
@@ -1338,60 +1318,54 @@ export default function App() {
             </div>
 
             {filteredWishlist.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-slate-800 bg-slate-900/40 p-10 text-center text-sm text-slate-400">
-                Henüz oynamak istediklerinizde oyun yok. Kütüphane veya Ne Oynasam sekmelerindeki kartlardan{" "}
-                <strong className="text-amber-300">İstiyorum</strong> butonuna basarak buraya ekleyebilirsiniz.
+              <div className="rounded-lg border border-dashed border-ink-600 p-10 text-center text-sm text-mist-500">
+                Listen henüz boş. Kütüphane veya Ne Oynasam sekmesindeki kartlarda{" "}
+                <strong className="text-gold">İstiyorum</strong> butonuna basarak oyun ekleyebilirsin.
               </div>
             ) : (
-              <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+              <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
                 {filteredWishlist.map((game) => renderGameCard(game))}
               </div>
             )}
           </section>
         )}
-      </div>
+      </main>
 
-      {/* Sign Up / Log In + Gmail Giriş + Kod Doğrulama Modalı */}
+      {/* Giriş / Kayıt / Kod doğrulama penceresi */}
       {isAuthModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900 p-6 shadow-2xl">
-            <div className="mb-4 flex items-center justify-between border-b border-slate-800 pb-3">
-              <div className="flex gap-4">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAuthMode("login");
-                    setAuthStep("form");
-                    setAuthError("");
-                  }}
-                  className={`border-b-2 pb-1 text-sm font-bold transition cursor-pointer ${
-                    authMode === "login"
-                      ? "border-indigo-400 text-white"
-                      : "border-transparent text-slate-400 hover:text-slate-200"
-                  }`}
-                >
-                  Giriş Yap (Log In)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAuthMode("signup");
-                    setAuthStep("form");
-                    setAuthError("");
-                  }}
-                  className={`border-b-2 pb-1 text-sm font-bold transition cursor-pointer ${
-                    authMode === "signup"
-                      ? "border-indigo-400 text-white"
-                      : "border-transparent text-slate-400 hover:text-slate-200"
-                  }`}
-                >
-                  Kayıt Ol (Sign Up)
-                </button>
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-ink-950/80 p-4 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="w-full max-w-md rounded-xl border border-ink-600 bg-ink-900 p-6 shadow-2xl">
+            <div className="mb-5 flex items-center justify-between gap-3">
+              <div className="flex flex-1 rounded-lg bg-ink-800 p-1">
+                {[
+                  { mode: "login", label: "Giriş Yap" },
+                  { mode: "signup", label: "Kayıt Ol" }
+                ].map(({ mode, label }) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    onClick={() => {
+                      setAuthMode(mode);
+                      setAuthStep("form");
+                      setAuthError("");
+                    }}
+                    className={`flex-1 rounded-md px-3 py-1.5 text-sm font-semibold transition cursor-pointer ${
+                      authMode === mode ? "bg-ink-600 text-white" : "text-mist-500 hover:text-mist-100"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
               </div>
 
               <button
                 onClick={() => setIsAuthModalOpen(false)}
-                className="rounded-lg p-1 text-slate-400 hover:bg-slate-800 hover:text-white cursor-pointer"
+                aria-label="Kapat"
+                className="rounded-lg p-1.5 text-mist-500 hover:bg-ink-800 hover:text-white cursor-pointer"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -1399,17 +1373,17 @@ export default function App() {
 
             {authStep === "form" ? (
               <>
-                <p className="mb-4 text-xs leading-relaxed text-slate-300">
+                <p className="mb-4 text-sm leading-relaxed text-mist-300">
                   {authMode === "signup"
-                    ? "Yeni hesap oluşturmak için e-posta adresinizi ve profil isminizi girin. Aynı e-posta ile ikinci kez kayıt açılamaz."
-                    : "Kayıtlı e-posta adresinizi girerek doğrulama koduyla mevcut hesabınıza giriş yapın."}
+                    ? "Yeni hesap oluşturmak için e-posta adresini ve profil adını gir. Aynı e-posta ile ikinci kez kayıt açılamaz."
+                    : "Kayıtlı e-posta adresini gir, sana gönderilen doğrulama koduyla giriş yap."}
                 </p>
 
-                <form onSubmit={handleSendVerificationCode} className="space-y-4 text-sm">
+                <form onSubmit={handleSendVerificationCode} className="space-y-4">
                   <div>
-                    <label className="mb-1 flex items-center gap-1.5 text-xs font-medium text-slate-300">
-                      <Mail className="h-3.5 w-3.5 text-indigo-400" />
-                      E-posta Adresi
+                    <label className="mb-1.5 flex items-center gap-1.5 text-sm font-medium text-mist-100">
+                      <Mail className="h-4 w-4 text-mist-500" />
+                      E-posta adresi
                     </label>
                     <input
                       type="email"
@@ -1417,15 +1391,15 @@ export default function App() {
                       placeholder="ornek@mail.com"
                       value={emailInput}
                       onChange={(e) => setEmailInput(e.target.value)}
-                      className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2 text-white outline-none focus:border-indigo-500"
+                      className={`${inputBase} w-full`}
                     />
                   </div>
 
                   {authMode === "signup" && (
                     <div>
-                      <label className="mb-1 flex items-center gap-1.5 text-xs font-medium text-slate-300">
-                        <User className="h-3.5 w-3.5 text-indigo-400" />
-                        Profil / Kullanıcı Adı
+                      <label className="mb-1.5 flex items-center gap-1.5 text-sm font-medium text-mist-100">
+                        <User className="h-4 w-4 text-mist-500" />
+                        Profil / kullanıcı adı
                       </label>
                       <input
                         type="text"
@@ -1433,22 +1407,22 @@ export default function App() {
                         placeholder="Örn: OyuncuAdi"
                         value={profileNameInput}
                         onChange={(e) => setProfileNameInput(e.target.value)}
-                        className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2 text-white outline-none focus:border-indigo-500"
+                        className={`${inputBase} w-full`}
                       />
                     </div>
                   )}
 
-                  {authError && <p className="text-xs text-rose-400">{authError}</p>}
+                  {authError && (
+                    <p role="alert" className="rounded-lg border border-rose-400/30 bg-rose-400/10 px-3 py-2 text-sm text-rose-200">
+                      {authError}
+                    </p>
+                  )}
 
-                  <button
-                    type="submit"
-                    disabled={isAuthLoading}
-                    className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-indigo-500 disabled:opacity-60 cursor-pointer"
-                  >
+                  <button type="submit" disabled={isAuthLoading} className={`${primaryBtn} w-full`}>
                     {isAuthLoading ? (
                       <>
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                        Kod Gönderiliyor...
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                        Kod gönderiliyor...
                       </>
                     ) : authMode === "signup" ? (
                       "Doğrulama Kodu Gönder ve Kayıt Ol"
@@ -1458,32 +1432,33 @@ export default function App() {
                   </button>
                 </form>
 
-                <div className="my-4 flex items-center gap-3 text-[11px] text-slate-500">
-                  <div className="h-px flex-1 bg-slate-800" />
-                  <span>veya</span>
-                  <div className="h-px flex-1 bg-slate-800" />
+                <div className="my-5 flex items-center gap-3 text-xs text-mist-500">
+                  <div className="h-px flex-1 bg-ink-700" />
+                  veya
+                  <div className="h-px flex-1 bg-ink-700" />
                 </div>
 
                 {GOOGLE_CLIENT_ID ? (
                   <div ref={googleBtnRef} className="flex justify-center" />
                 ) : (
-                  <div className="rounded-xl border border-slate-800 bg-slate-950/80 p-3 text-center text-[11px] text-slate-400">
-                    Tek tuşla <strong className="text-slate-200">Gmail ile Giriş</strong> butonunu aktif etmek için{" "}
-                    <code className="text-indigo-300">.env.local</code> içine ücretsiz{" "}
-                    <code className="text-indigo-300">VITE_GOOGLE_CLIENT_ID</code> eklemeniz yeterlidir.
+                  <div className="rounded-lg border border-ink-700 bg-ink-950/60 p-3 text-center text-xs leading-relaxed text-mist-500">
+                    Tek tuşla <strong className="text-mist-100">Gmail ile giriş</strong> butonunu açmak için{" "}
+                    <code className="text-steam">.env.local</code> dosyasına ücretsiz{" "}
+                    <code className="text-steam">VITE_GOOGLE_CLIENT_ID</code> eklemen yeterli.
                   </div>
                 )}
               </>
             ) : (
               <>
-                <p className="mb-4 text-xs leading-relaxed text-slate-300">
-                  <strong className="text-white">{emailInput}</strong> adresine 6 haneli doğrulama kodu gönderildi. Lütfen mail kutunuzdaki kodu girin.
+                <p className="mb-4 text-sm leading-relaxed text-mist-300">
+                  <strong className="text-white">{emailInput}</strong> adresine 6 haneli doğrulama kodu gönderildi.
+                  Mail kutundaki kodu gir.
                 </p>
 
-                <form onSubmit={handleVerifyCodeAndAuth} className="space-y-4 text-sm">
+                <form onSubmit={handleVerifyCodeAndAuth} className="space-y-4">
                   <div>
-                    <label className="mb-1 block text-xs font-medium text-slate-300">
-                      6 Haneli Doğrulama Kodu
+                    <label className="mb-1.5 block text-sm font-medium text-mist-100">
+                      6 haneli doğrulama kodu
                     </label>
                     <input
                       type="text"
@@ -1493,32 +1468,32 @@ export default function App() {
                       placeholder="000000"
                       value={enteredCode}
                       onChange={(e) => setEnteredCode(e.target.value)}
-                      className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2 font-mono tracking-widest text-white outline-none focus:border-indigo-500"
+                      className={`${inputBase} w-full text-center font-mono text-lg tracking-[0.5em]`}
                     />
                   </div>
 
-                  {authError && <p className="text-xs text-rose-400">{authError}</p>}
+                  {authError && (
+                    <p role="alert" className="rounded-lg border border-rose-400/30 bg-rose-400/10 px-3 py-2 text-sm text-rose-200">
+                      {authError}
+                    </p>
+                  )}
 
-                  <div className="flex items-center justify-between gap-2 border-t border-slate-800 pt-4">
+                  <div className="flex items-center justify-between gap-2 pt-1">
                     <button
                       type="button"
                       onClick={() => {
                         setAuthStep("form");
                         setAuthError("");
                       }}
-                      className="rounded-xl border border-slate-700 px-3.5 py-2 text-xs text-slate-300 hover:bg-slate-800 cursor-pointer"
+                      className={ghostBtn}
                     >
-                      Geri Dön
+                      Geri dön
                     </button>
 
-                    <button
-                      type="submit"
-                      disabled={isAuthLoading}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-60 cursor-pointer"
-                    >
+                    <button type="submit" disabled={isAuthLoading} className={primaryBtn}>
                       {isAuthLoading ? (
                         <>
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          <Loader2 className="h-4 w-4 animate-spin" />
                           Doğrulanıyor...
                         </>
                       ) : authMode === "signup" ? (
