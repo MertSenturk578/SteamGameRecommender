@@ -1734,7 +1734,14 @@ export default function App() {
           </section>
         )}
       </main>
-
+      <footer className="border-t border-ink-800 py-6 text-center text-xs text-mist-500">
+        <div className="mx-auto max-w-6xl space-y-1 px-4">
+          <p>© 2026 SteamGameRecommender · Tüm hakları saklıdır.</p>
+          <p className="text-[11px] text-mist-500/80">
+            Bu proje Valve Corporation veya Steam ile resmi olarak bağlantılı değildir.
+          </p>
+        </div>
+      </footer>
       {isAuthModalOpen && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-ink-950/80 p-4 backdrop-blur-sm"
