@@ -5,8 +5,10 @@ Yeni bir oyun satın almak için o an bütçesi bulunmayan veya mevcut oyunları
 ## Canlı Uygulama (Live Demo)
 https://steamgamerecommender.vercel.app
 
-## Ekran Görüntüsü
-![SteamGameRecommender Ekran Görüntüsü](image.png)
+## Ekran Görüntüleri
+![Kütüphane ve İstatistik Paneli](SteamGameRecommender1.png)
+
+![Oyun Kartları Ekranı](SteamGameRecommender2.png)
 
 ## Özellikler
 - **Kişisel Kütüphane ve Profil Entegrasyonu:** Steam profil bağlantısı veya 17 haneli Steam ID ile oyun listesini, toplam oynama sürelerini, başarım yüzdelerini, profil bilgilerini ve rozet istatistiklerini otomatik olarak çekme.
@@ -20,7 +22,7 @@ https://steamgamerecommender.vercel.app
 ## Kullanılan Teknolojiler
 - **Frontend:** React (Vite), Tailwind CSS, Lucide Icons
 - **Backend / Serverless:** Vercel Serverless Functions (`/api/steam`, `/api/send-code`)
-- **API & Servisler:** Steam Web API, Steam Store API, Google Identity Services (OAuth 2.0), Resend API
+- **API & Servisler:** Steam Web API, Steam Store API, SteamSpy API, Google Identity Services (OAuth 2.0), Resend API
 - **Sürüm Kontrol & Dağıtım:** Git, GitHub, Vercel
 
 ## Yapay Zekanın Kullanıldığı Aşamalar
