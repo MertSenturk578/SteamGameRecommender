@@ -6,9 +6,14 @@ Yeni bir oyun satın almak için o an bütçesi bulunmayan veya mevcut oyunları
 https://steamgamerecommender.vercel.app
 
 ## Ekran Görüntüleri
-![Kütüphane ve İstatistik Paneli](SteamGameRecommender1.png)
 
-![Oyun Kartları Ekranı](SteamGameRecommender2.png)
+| Kütüphane ve İstatistik Paneli | Oyun Kartları ve Tür Etiketleri |
+| :---: | :---: |
+| ![Kütüphane ve İstatistik Paneli](SteamGameRecommender1.png) | ![Oyun Kartları ve Tür Etiketleri](SteamGameRecommender2.png) |
+
+| Ne Oynasam? (Akıllı Öneri Motoru) | İstek Listem |
+| :---: | :---: |
+| ![Ne Oynasam Öneri Ekranı](SteamGameRecommender3.png) | ![İstek Listem](SteamGameRecommender4.png) |
 
 ## Özellikler
 - **Kişisel Kütüphane ve Profil Entegrasyonu:** Steam profil bağlantısı veya 17 haneli Steam ID ile oyun listesini, toplam oynama sürelerini, başarım yüzdelerini, profil bilgilerini ve rozet istatistiklerini otomatik olarak çekme.
