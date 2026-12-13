@@ -1,7 +1,7 @@
 export default async function handler(req, res) {
   const { input, includeAchievements = "true", coverFor } = req.query;
 
-  // Aşama 2 desteği: Belirli bir AppID için mağaza kapak görselini bul
+  // Belirli bir AppID için mağaza kapak görselini bul
   if (coverFor) {
     const appId = String(coverFor).trim();
     if (!/^\d+$/.test(appId)) {
@@ -69,24 +69,35 @@ export default async function handler(req, res) {
     const games = await Promise.all(
       sortedRaw.map(async (g, idx) => {
         const hours = Math.round(((g.playtime_forever || 0) / 60) * 10) / 10;
-        let unlockedAchievements = 0;
-        let totalAchievements = 0;
 
-        if (includeAchievements === "true" && idx < 40 && (g.playtime_forever || 0) > 0) {
-          const ach = await fetchAchievementStats(steamId, g.appid, apiKey);
-          unlockedAchievements = ach.unlocked;
-          totalAchievements = ach.total;
-        }
+        // İlk 40 oyun için başarım + 2 aşamalı Steam tür/etiket bilgisini paralel çek
+        const shouldFetchMeta = idx < 40;
+        const [ach, meta] = await Promise.all([
+          includeAchievements === "true" && shouldFetchMeta && (g.playtime_forever || 0) > 0
+            ? fetchAchievementStats(steamId, g.appid, apiKey)
+            : Promise.resolve({ unlocked: 0, total: 0 }),
+          shouldFetchMeta
+            ? fetchGameTagsAndGenre(g.appid)
+            : Promise.resolve({ genre: "Steam", tags: [] })
+        ]);
 
+        const unlockedAchievements = ach.unlocked;
+        const totalAchievements = ach.total;
         const achPercent =
           totalAchievements > 0
             ? Math.round((unlockedAchievements / totalAchievements) * 100)
             : 0;
 
+        const baseTags = meta.tags.length > 0 ? meta.tags : ["Steam"];
+        const finalTags =
+          hours === 0 && !baseTags.includes("Oynanmadı")
+            ? [...baseTags, "Oynanmadı"]
+            : baseTags;
+
         return {
           id: g.appid,
           title: g.name || `App ${g.appid}`,
-          genre: "Steam",
+          genre: meta.genre || "Steam",
           status:
             achPercent === 100
               ? "Tamamlandı"
@@ -97,7 +108,7 @@ export default async function handler(req, res) {
           unlockedAchievements,
           totalAchievements,
           achievementPercent: achPercent,
-          tags: hours === 0 ? ["Oynanmadı"] : ["Steam"],
+          tags: finalTags,
           coverUrl: `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${g.appid}/header.jpg`
         };
       })
@@ -116,6 +127,83 @@ export default async function handler(req, res) {
     console.error("Steam API hatası:", err);
     return res.status(500).json({ error: "Steam verileri alınırken beklenmeyen bir hata oluştu." });
   }
+}
+
+async function fetchGameTagsAndGenre(appId) {
+  const ALLOWED_MODES = new Set([
+    "Tek Oyunculu",
+    "Çok Oyunculu",
+    "Eşli",
+    "Çevrimiçi Eşli",
+    "PvP",
+    "Çevrimiçi PvP"
+  ]);
+
+  // 1. Aşama: Resmi Steam Store Türkçe API (genres + öne çıkan oyun modları)
+  try {
+    const storeRes = await fetch(
+      `https://store.steampowered.com/api/appdetails?appids=${encodeURIComponent(appId)}&l=turkish`,
+      {
+        headers: {
+          "User-Agent": "Mozilla/5.0",
+          "Accept-Language": "tr-TR,tr;q=0.9,en;q=0.8"
+        }
+      }
+    );
+
+    if (storeRes.ok) {
+      const storeJson = await storeRes.json();
+      const appData = storeJson?.[appId]?.data;
+
+      if (appData) {
+        const genres = Array.isArray(appData.genres)
+          ? appData.genres.map((g) => g.description).filter(Boolean)
+          : [];
+
+        const modes = Array.isArray(appData.categories)
+          ? appData.categories
+              .map((c) => c.description)
+              .filter((desc) => ALLOWED_MODES.has(desc))
+              .slice(0, 2)
+          : [];
+
+        const combined = Array.from(new Set([...genres, ...modes])).slice(0, 4);
+
+        if (combined.length > 0) {
+          return {
+            genre: genres[0] || combined[0],
+            tags: combined
+          };
+        }
+      }
+    }
+  } catch {
+    // 2. aşamaya geç
+  }
+
+  // 2. Aşama (Yedek): SteamSpy topluluk etiketleri
+  try {
+    const spyRes = await fetch(
+      `https://steamspy.com/api.php?request=appdetails&appid=${encodeURIComponent(appId)}`
+    );
+
+    if (spyRes.ok) {
+      const spyData = await spyRes.json();
+      if (spyData?.tags && typeof spyData.tags === "object" && !Array.isArray(spyData.tags)) {
+        const topTags = Object.keys(spyData.tags).slice(0, 4);
+        if (topTags.length > 0) {
+          return {
+            genre: topTags[0],
+            tags: topTags
+          };
+        }
+      }
+    }
+  } catch {
+    // Boş dön, çağıran yer "Steam" fallback'i uygulayacak
+  }
+
+  return { genre: "Steam", tags: [] };
 }
 
 async function resolveStoreCoverUrl(appId) {
